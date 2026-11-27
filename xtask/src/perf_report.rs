@@ -88,7 +88,7 @@ fn zones() -> Vec<Zone> {
         Zone::per_frame("substeps", schedule("SubstepSchedule")),
         Zone::per_frame(
             "sight raycasts",
-            system("baba_yaga::character::brain::perception::is_target_in_sight"),
+            system("baba_yaga::character::perception::notice::is_target_in_sight"),
         ),
         Zone::per_frame(
             "light buffers",

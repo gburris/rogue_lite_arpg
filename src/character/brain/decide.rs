@@ -279,9 +279,9 @@ fn passes_start_roll(behavior: Behavior, index: usize, missed_start_ids: &mut Ve
 }
 
 /// Keeps each character's running motion on the motion its brain holds, steering by the target's
-/// [`LocationHint`](super::perception::LocationHint), and stops it when the motion slot is
-/// empty; see [`MotionCommands::start`]. A finished motion is not started again, and a refused
-/// committed one ends; see [`on_motion_finished`] and [`on_motion_failed`].
+/// [`LocationHint`](crate::character::perception::location_hint::LocationHint), and stops it when
+/// the motion slot is empty; see [`MotionCommands::start`]. A finished motion is not started
+/// again, and a refused committed one ends; see [`on_motion_finished`] and [`on_motion_failed`].
 pub(super) fn issue_running_motion(
     mut motions: MotionCommands,
     brains: Query<(Entity, &Brain, Option<&TargetLocationHint>)>,

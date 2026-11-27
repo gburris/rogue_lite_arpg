@@ -2,8 +2,7 @@ use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::perception::{TargetInfo, Targeting};
-use super::{Action, Brain, Home, HomeArea, MotionKey, MotionStatus};
+use super::{Action, Brain, Home, HomeArea, MotionKey, MotionStatus, TargetInfo, Targeting};
 use crate::character::{Allies, BlockedState};
 use crate::prelude::*;
 

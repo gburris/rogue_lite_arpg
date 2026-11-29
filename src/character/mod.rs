@@ -26,10 +26,10 @@ pub mod prelude {
     };
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
     pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
-    #[cfg(feature = "dev")]
-    pub use super::perception::TargetInfo;
     #[cfg(feature = "dev_native")]
     pub use super::perception::lock_onto_target;
+    #[cfg(feature = "dev")]
+    pub use super::perception::{KnownTargets, TargetInfo};
     #[cfg(feature = "dev_tools")]
     pub use super::perception::{SightRay, TargetLock, Targeting, VisionCone};
     pub use super::player::{

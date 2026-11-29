@@ -3,7 +3,9 @@ use std::f32::consts::FRAC_PI_4;
 use avian2d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
 
-use super::{TargetInfo, TargetLock, TargetedBy, Targeting};
+use super::{
+    LocationHint, LocationHintSight, TargetInfo, TargetLocationHint, TargetLock, Targeting,
+};
 use crate::prelude::*;
 
 const TARGET_LOCK_SECONDS: f32 = 6.0;
@@ -77,75 +79,134 @@ pub(in crate::character) struct Watching(pub Entity);
 #[relationship_target(relationship = Watching)]
 pub(in crate::character) struct WatchedBy(Vec<Entity>);
 
-/// Aims vision at the target while targeting, otherwise along the facing direction, as far out as
-/// the tracked target.
+/// Aims vision at the target's [`LocationHint`] while targeting, otherwise along the facing
+/// direction as far out as the watched entity.
 pub(super) fn update_aim_position(
-    mut character_query: Query<
-        (&mut Vision, &TargetInfo, Has<Targeting>, &FacingDirection),
+    mut characters: Query<
+        (
+            &mut Vision,
+            &Transform,
+            &TargetInfo,
+            &FacingDirection,
+            Option<&TargetLocationHint>,
+        ),
         Without<Player>,
     >,
+    location_hints: Query<&Transform, With<LocationHint>>,
 ) {
-    character_query.par_iter_mut().for_each(
-        |(mut vision, target_info, has_target, facing_direction)| {
-            vision.aim_direction = if has_target {
-                target_info.direction
+    characters.par_iter_mut().for_each(
+        |(mut vision, transform, target_info, facing_direction, target_location_hint)| {
+            let hint_offset = target_location_hint
+                .and_then(|location_hint| location_hints.get(location_hint.get()).ok())
+                .map(|hint_transform| hint_transform.translation.xy() - transform.translation.xy());
+            if let Some(offset) = hint_offset {
+                vision.aim_direction = offset.normalize_or_zero();
+                vision.aim_distance = offset.length();
             } else {
-                facing_direction.to_vec2()
-            };
-            vision.aim_distance = target_info.distance;
+                vision.aim_direction = facing_direction.to_vec2();
+                vision.aim_distance = target_info.distance;
+            }
         },
     );
 }
 
-/// Updates line of sight (the [`SightRay`] hit the target or one of its children) and
-/// whether the target is inside the vision cone.
-///
-/// The ray runs between the physics positions the collision pipeline holds, so aim and colliders
-/// agree and a small hurtbox is hit at any frame rate.
-pub(super) fn update_target_sight(
+/// Updates whether a character that targets nothing sees the watched entity and has it inside
+/// its vision cone.
+pub(super) fn update_watched_entity_sight(
     spatial_query: SpatialQuery,
-    mut npc_query: Query<(
-        &mut TargetInfo,
-        &SightRay,
-        &Position,
-        &Vision,
-        &VisionCone,
-        &Watching,
-        Option<&Targeting>,
-    )>,
-    target_query: Query<(&Position, Option<&Children>), Or<(With<WatchedBy>, With<TargetedBy>)>>,
+    mut characters: Query<
+        (
+            &mut TargetInfo,
+            &SightRay,
+            &Position,
+            &Vision,
+            &VisionCone,
+            &Watching,
+        ),
+        Without<Targeting>,
+    >,
+    watched_entities: Query<(&Position, Option<&Children>)>,
 ) {
-    npc_query.par_iter_mut().for_each(
-        |(mut target_info, sight_ray, position, vision, vision_cone, watching, targeting)| {
+    characters.par_iter_mut().for_each(
+        |(mut target_info, sight_ray, position, vision, vision_cone, watching)| {
             target_info.in_vision_cone =
                 vision_cone.contains_direction(vision.aim_direction, target_info.direction);
-
-            let target_entity = targeting.map_or(watching.0, |t| t.0);
-            let Ok((target_position, target_children)) = target_query.get(target_entity) else {
-                target_info.line_of_sight = false;
-                return;
-            };
-            let ray_origin = position.0 + sight_ray.origin;
-            // Aimed at the feet, which a wall never covers, unlike the head of a character
-            // standing under one.
-            let target_feet = target_position.0 + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
-            let hit = Dir2::new(target_feet - ray_origin)
-                .ok()
-                .and_then(|direction| {
-                    spatial_query.cast_ray(
-                        ray_origin,
-                        direction,
-                        sight_ray.range,
-                        true,
-                        &sight_ray.filter,
+            target_info.line_of_sight = watched_entities.get(watching.0).is_ok_and(
+                |(watched_position, watched_children)| {
+                    sight_ray_reaches_target(
+                        &spatial_query,
+                        sight_ray,
+                        position.0,
+                        watching.0,
+                        watched_position.0,
+                        watched_children,
                     )
-                });
-            target_info.line_of_sight = hit.is_some_and(|hit| {
-                hit.entity == target_entity
-                    || target_children.is_some_and(|children| children.contains(&hit.entity))
-            });
+                },
+            );
         },
     );
+}
+
+/// Updates whether each character sees the target of its [`LocationHint`]. Ignores the vision
+/// cone: the target counts as seen wherever the sight ray reaches it.
+pub(super) fn update_hint_sight(
+    spatial_query: SpatialQuery,
+    mut location_hints: Query<(&LocationHint, &mut LocationHintSight)>,
+    characters: Query<(&SightRay, &Position, &Targeting)>,
+    targets: Query<(&Position, Option<&Children>)>,
+) {
+    location_hints
+        .par_iter_mut()
+        .for_each(|(location_hint, mut sight)| {
+            let in_sight = characters.get(location_hint.character).is_ok_and(
+                |(sight_ray, position, targeting)| {
+                    targets
+                        .get(targeting.0)
+                        .is_ok_and(|(target_position, target_children)| {
+                            sight_ray_reaches_target(
+                                &spatial_query,
+                                sight_ray,
+                                position.0,
+                                targeting.0,
+                                target_position.0,
+                                target_children,
+                            )
+                        })
+                },
+            );
+            sight.set_if_neq(LocationHintSight { in_sight });
+        });
+}
+
+/// The ray runs between the physics positions the collision pipeline holds, so aim and colliders
+/// agree and a small hurtbox is hit at any frame rate.
+fn sight_ray_reaches_target(
+    spatial_query: &SpatialQuery,
+    sight_ray: &SightRay,
+    position: Vec2,
+    target: Entity,
+    target_position: Vec2,
+    target_children: Option<&Children>,
+) -> bool {
+    let ray_origin = position + sight_ray.origin;
+    // Aimed at the feet, which a wall never covers, unlike the head of a character standing under
+    // one.
+    let target_feet = target_position + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
+    let hit = Dir2::new(target_feet - ray_origin)
+        .ok()
+        .and_then(|direction| {
+            spatial_query.cast_ray(
+                ray_origin,
+                direction,
+                sight_ray.range,
+                true,
+                &sight_ray.filter,
+            )
+        });
+    hit.is_some_and(|hit| {
+        hit.entity == target
+            || target_children.is_some_and(|children| children.contains(&hit.entity))
+    })
 }
 
 /// Targets the attacker on any hit, ignoring sight, or the watched entity for

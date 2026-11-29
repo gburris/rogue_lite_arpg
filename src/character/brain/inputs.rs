@@ -12,7 +12,7 @@ pub enum ConsiderationInput {
     HasTarget,
     LineOfSight,
     TargetDistance,
-    /// The target's intended speed.
+    /// The target's speed; see [`KnownTargets::speed`].
     TargetSpeed,
     MissingHealth,
     ManaFraction,
@@ -34,7 +34,7 @@ pub enum ConsiderationInput {
     /// The closest ally's distance over the reach of this action source; absent with no living
     /// ally.
     AllyReachFraction(ActionKey),
-    SecondsSinceTargeted,
+    SecondsSinceNoticed,
     /// Whether the character owns this action and has what it needs, whatever only waiting would
     /// fix.
     ActionUsable(ActionKey),
@@ -177,9 +177,9 @@ impl DecisionInputs<'_, '_, '_> {
                 let reach = self.queries.actions.reach(character, key);
                 Some(reach_fraction(closest.distance, reach))
             }
-            ConsiderationInput::SecondsSinceTargeted => known_targets
-                .targeted_at(character)
-                .map(|targeted_at| self.now - targeted_at),
+            ConsiderationInput::SecondsSinceNoticed => known_targets
+                .noticed_at(character)
+                .map(|noticed_at| self.now - noticed_at),
             ConsiderationInput::ActionUsable(key) => Some(f32::from(self.is_action_usable(key))),
             ConsiderationInput::MovementBlocked => {
                 Some(f32::from(self.components.blocked.is_blocked()))

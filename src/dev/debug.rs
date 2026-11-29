@@ -97,23 +97,31 @@ fn debug_vision(mut gizmos: Gizmos, query: Query<(&Transform, &Vision)>) {
     }
 }
 
-/// Draws a line from each targeting enemy toward its current target position.
+/// Draws a line from each targeting enemy toward where it believes its target is.
 /// Green means a clear ray, red means the ray is blocked.
 fn debug_target_lines(
     mut gizmos: Gizmos,
-    enemies: Query<(&Transform, &TargetInfo, Has<Targeting>), With<Enemy>>,
+    enemies: Query<(Entity, &Transform), With<Enemy>>,
+    known_targets: KnownTargets,
+    transforms: Query<&Transform>,
 ) {
-    for (transform, target_info, has_target) in &enemies {
-        if !has_target {
+    for (enemy, transform) in &enemies {
+        let Some(location_hint) = known_targets.location_hint(enemy) else {
             continue;
-        }
-        let origin = transform.translation.xy();
-        let color = if target_info.line_of_sight {
+        };
+        let Ok(hint_transform) = transforms.get(location_hint) else {
+            continue;
+        };
+        let color = if known_targets.is_in_sight(enemy) == Some(true) {
             GREEN
         } else {
             RED
         };
-        gizmos.line_2d(origin, target_info.position, color);
+        gizmos.line_2d(
+            transform.translation.xy(),
+            hint_transform.translation.xy(),
+            color,
+        );
     }
 }
 
@@ -156,43 +164,31 @@ fn spawn_enemy_ai_labels(
 /// in world units, whether the enemy sees you and is attacking, and the score
 /// trace of its last decision.
 fn update_enemy_ai_labels(
-    enemies: Query<
-        (
-            &Brain,
-            &TargetInfo,
-            Has<Targeting>,
-            Option<&RunningMotion>,
-            Option<&ScoreTrace>,
-        ),
-        With<Enemy>,
-    >,
+    enemies: Query<(&Brain, Option<&RunningMotion>, Option<&ScoreTrace>), With<Enemy>>,
+    known_targets: KnownTargets,
     wander_progress: Query<&WanderProgress>,
     mut labels: Query<(&ChildOf, &mut Text2d), With<EnemyAiLabel>>,
     actions: ActionStatus,
 ) {
     for (parent, mut text) in &mut labels {
-        let Ok((brain, target_info, has_target, running_motion, score_trace)) =
-            enemies.get(parent.parent())
-        else {
+        let enemy = parent.parent();
+        let Ok((brain, running_motion, score_trace)) = enemies.get(enemy) else {
             continue;
         };
         let wander = running_motion
             .and_then(|running_motion| wander_progress.get(running_motion.get()).ok());
-        let attacking = actions.is_attacking(parent.parent());
+        let attacking = actions.is_attacking(enemy);
         let mode = short_activity(brain, wander);
-        if has_target {
-            let sight = if target_info.line_of_sight {
+        if let Some(distance) = known_targets.distance(enemy) {
+            let sight = if known_targets.is_in_sight(enemy) == Some(true) {
                 "sees you"
             } else {
                 "blocked"
             };
             text.0 = if attacking {
-                format!(
-                    "{mode}\ntarget {:.0}\n{sight}, attacking",
-                    target_info.distance
-                )
+                format!("{mode}\ntarget {distance:.0}\n{sight}, attacking")
             } else {
-                format!("{mode}\ntarget {:.0}\n{sight}", target_info.distance)
+                format!("{mode}\ntarget {distance:.0}\n{sight}")
             };
         } else if attacking {
             text.0 = format!("{mode}\nattacking");

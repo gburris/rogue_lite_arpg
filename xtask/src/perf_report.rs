@@ -39,6 +39,7 @@ struct Zone {
 /// Which Tracy zone names a [`Zone`] sums.
 enum ZoneNames {
     Exactly(String),
+    AnyOf(Vec<String>),
     BrainAppliers,
 }
 
@@ -88,7 +89,10 @@ fn zones() -> Vec<Zone> {
         Zone::per_frame("substeps", schedule("SubstepSchedule")),
         Zone::per_frame(
             "sight raycasts",
-            system("baba_yaga::character::perception::notice::update_target_sight"),
+            systems(&[
+                "baba_yaga::character::perception::notice::update_watched_entity_sight",
+                "baba_yaga::character::perception::notice::update_hint_sight",
+            ]),
         ),
         Zone::per_frame(
             "light buffers",
@@ -116,6 +120,10 @@ fn schedule(name: &str) -> ZoneNames {
 
 fn system(path: &str) -> ZoneNames {
     ZoneNames::Exactly(system_zone_name(path))
+}
+
+fn systems(paths: &[&str]) -> ZoneNames {
+    ZoneNames::AnyOf(paths.iter().map(|path| system_zone_name(path)).collect())
 }
 
 fn system_zone_name(path: &str) -> String {
@@ -167,6 +175,7 @@ impl ZoneNames {
     fn matches(&self, zone_name: &str) -> bool {
         match self {
             Self::Exactly(name) => zone_name == name,
+            Self::AnyOf(names) => names.iter().any(|name| name == zone_name),
             Self::BrainAppliers => is_brain_applier(zone_name),
         }
     }

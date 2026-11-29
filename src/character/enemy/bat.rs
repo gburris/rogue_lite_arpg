@@ -64,7 +64,7 @@ const BREATH_DISTANCE: Consideration = consideration(
 /// Zero for the first second after spotting a target, full a second later.
 const BREATH_WARMED_UP: Consideration = consideration(
     "breath warmed up",
-    ConsiderationInput::SecondsSinceTargeted,
+    ConsiderationInput::SecondsSinceNoticed,
     Interval::new(1.0, 2.0),
     Curve::Linear,
 );

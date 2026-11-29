@@ -35,7 +35,7 @@ fn despawn_expired_entities(
         duration.tick(time.delta());
 
         if duration.is_finished() {
-            commands.entity(entity).despawn();
+            commands.entity(entity).try_despawn();
         }
     }
 }

@@ -2,7 +2,7 @@ use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::{Action, Brain, Home, HomeArea, MotionKey, MotionStatus, TargetInfo, Targeting};
+use super::{Action, Brain, Home, HomeArea, KnownTargets, MotionKey, MotionStatus};
 use crate::character::{Allies, BlockedState};
 use crate::prelude::*;
 
@@ -47,20 +47,19 @@ pub enum ConsiderationInput {
 pub(super) struct DecisionInputComponents {
     entity: Entity,
     transform: &'static Transform,
-    has_target: Has<Targeting>,
-    target_info: Option<&'static TargetInfo>,
     health: Option<&'static Health>,
     mana: Option<&'static Mana>,
     home: Option<&'static Home>,
     blocked: BlockedState,
 }
 
-/// The queries behind action and motion readiness, reach and allies.
+/// The queries behind action and motion readiness, reach, targets and allies.
 #[derive(SystemParam)]
 pub(super) struct DecisionQueries<'w, 's> {
     actions: ActionStatus<'w, 's>,
     motions: MotionStatus<'w, 's>,
     allies: Allies<'w, 's>,
+    known_targets: KnownTargets<'w, 's>,
     home_areas: Query<'w, 's, (&'static Transform, &'static HomeArea)>,
 }
 
@@ -72,14 +71,6 @@ pub(super) struct DecisionInputs<'a, 'w, 's> {
 }
 
 impl DecisionInputs<'_, '_, '_> {
-    /// The tracked target while targeting one at a finite distance. `TargetInfo`
-    /// also tracks a watched entity, so every target input reads through here.
-    pub fn target(&self) -> Option<&TargetInfo> {
-        self.components
-            .target_info
-            .filter(|info| self.components.has_target && info.has_finite_distance())
-    }
-
     /// See [`MotionStatus::has_source`].
     pub fn has_motion_source(&self, key: MotionKey) -> bool {
         self.queries.motions.has_source(self.components.entity, key)
@@ -144,13 +135,13 @@ impl DecisionInputs<'_, '_, '_> {
         input: ConsiderationInput,
         brain: &Brain,
     ) -> Option<f32> {
+        let character = self.components.entity;
+        let known_targets = &self.queries.known_targets;
         match input {
-            ConsiderationInput::HasTarget => Some(f32::from(self.target().is_some())),
-            ConsiderationInput::LineOfSight => {
-                self.target().map(|target| f32::from(target.line_of_sight))
-            }
-            ConsiderationInput::TargetDistance => self.target().map(|target| target.distance),
-            ConsiderationInput::TargetSpeed => self.target().map(|target| target.velocity.length()),
+            ConsiderationInput::HasTarget => Some(f32::from(known_targets.has_target(character))),
+            ConsiderationInput::LineOfSight => known_targets.is_in_sight(character).map(f32::from),
+            ConsiderationInput::TargetDistance => known_targets.distance(character),
+            ConsiderationInput::TargetSpeed => known_targets.speed(character),
             ConsiderationInput::MissingHealth => Some(
                 1.0 - self
                     .components
@@ -174,21 +165,21 @@ impl DecisionInputs<'_, '_, '_> {
             ConsiderationInput::HomeAreaPull => self.home_area_pull(brain.motion()),
             ConsiderationInput::AttackFinished => Some(f32::from(brain.attack_finish_pending())),
             ConsiderationInput::MotionReachFraction(key) => {
-                let reach = self.queries.motions.reach(self.components.entity, key);
+                let reach = self.queries.motions.reach(character, key);
                 self.target_reach_fraction(reach)
             }
             ConsiderationInput::ActionReachFraction(key) => {
-                let reach = self.queries.actions.reach(self.components.entity, key);
+                let reach = self.queries.actions.reach(character, key);
                 self.target_reach_fraction(reach)
             }
             ConsiderationInput::AllyReachFraction(key) => {
-                let closest = self.queries.allies.closest(self.components.entity)?;
-                let reach = self.queries.actions.reach(self.components.entity, key);
+                let closest = self.queries.allies.closest(character)?;
+                let reach = self.queries.actions.reach(character, key);
                 Some(reach_fraction(closest.distance, reach))
             }
-            ConsiderationInput::SecondsSinceTargeted => {
-                self.target().map(|target| self.now - target.targeted_at)
-            }
+            ConsiderationInput::SecondsSinceTargeted => known_targets
+                .targeted_at(character)
+                .map(|targeted_at| self.now - targeted_at),
             ConsiderationInput::ActionUsable(key) => Some(f32::from(self.is_action_usable(key))),
             ConsiderationInput::MovementBlocked => {
                 Some(f32::from(self.components.blocked.is_blocked()))
@@ -218,8 +209,11 @@ impl DecisionInputs<'_, '_, '_> {
 
     /// Target distance over `reach`; see [`reach_fraction`].
     fn target_reach_fraction(&self, reach: Option<f32>) -> Option<f32> {
-        let target = self.target()?;
-        Some(reach_fraction(target.distance, reach))
+        let distance = self
+            .queries
+            .known_targets
+            .distance(self.components.entity)?;
+        Some(reach_fraction(distance, reach))
     }
 }
 

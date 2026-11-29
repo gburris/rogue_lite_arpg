@@ -3,7 +3,7 @@ mod notice;
 
 use bevy::prelude::*;
 
-pub(super) use self::location_hint::TargetLocationHint;
+pub(super) use self::location_hint::KnownTargets;
 use self::location_hint::TargetedBy;
 pub use self::location_hint::{TargetInfo, TargetLock, Targeting};
 pub(super) use self::notice::Watching;

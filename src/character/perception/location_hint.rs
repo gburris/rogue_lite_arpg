@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::Watching;
@@ -20,13 +21,13 @@ pub struct TargetInfo {
     /// World position of the observed entity.
     pub position: Vec2,
     /// Intended world velocity of the observed entity.
-    pub(in crate::character) velocity: Vec2,
+    velocity: Vec2,
     /// Whether the observed entity is within an unobstructed line of sight (based on `SightRay`).
     pub line_of_sight: bool,
     /// Whether the observed entity is within the entity’s vision cone angle.
     pub(super) in_vision_cone: bool,
     /// When the current `Targeting` was acquired, in virtual seconds.
-    pub(in crate::character) targeted_at: f32,
+    targeted_at: f32,
     /// When the target was last in sight or held by a `TargetLock`, in virtual seconds.
     last_seen_at: f32,
 }
@@ -46,13 +47,9 @@ impl TargetInfo {
         self.velocity = target_velocity;
     }
 
-    pub(in crate::character) fn has_finite_distance(&self) -> bool {
-        self.distance.is_finite()
-    }
-
-    /// Whether the observed entity is at a finite distance of at most `reach`.
+    /// Whether the observed entity is at most `reach` away.
     fn is_within(&self, reach: f32) -> bool {
-        self.has_finite_distance() && self.distance <= reach
+        self.distance <= reach
     }
 
     /// Whether the observed entity is inside the vision cone, ignoring walls.
@@ -92,16 +89,56 @@ pub(in crate::character) struct LocationHint {
 #[relationship_target(relationship = LocationHint, linked_spawn)]
 pub(in crate::character) struct TargetLocationHint(Entity);
 
-impl TargetLocationHint {
-    pub(in crate::character) fn location_hint(&self) -> Entity {
-        self.0
-    }
-}
-
 /// Tracks the target's position without line of sight until removed. Damage aggro schedules its
 /// removal.
 #[derive(Component)]
 pub struct TargetLock;
+
+/// What each character knows about the target it fights, for the brain to read. Each read is
+/// `None` (or `false`) while the character targets nothing.
+#[derive(SystemParam)]
+pub(in crate::character) struct KnownTargets<'w, 's> {
+    targets: Query<'w, 's, (&'static TargetInfo, &'static TargetLocationHint), With<Targeting>>,
+}
+
+impl KnownTargets<'_, '_> {
+    /// Whether `character` targets something.
+    pub(in crate::character) fn has_target(&self, character: Entity) -> bool {
+        self.targets.contains(character)
+    }
+
+    /// The location hint `character`'s motions steer by toward its target.
+    pub(in crate::character) fn location_hint(&self, character: Entity) -> Option<Entity> {
+        let (_, location_hint) = self.targets.get(character).ok()?;
+        Some(location_hint.0)
+    }
+
+    /// Whether `character` sees its target.
+    pub(in crate::character) fn is_in_sight(&self, character: Entity) -> Option<bool> {
+        Some(self.target_info(character)?.line_of_sight)
+    }
+
+    /// How far `character` is from where it tracks its target.
+    pub(in crate::character) fn distance(&self, character: Entity) -> Option<f32> {
+        Some(self.target_info(character)?.distance)
+    }
+
+    /// The intended speed of `character`'s target; zero while it stands at its last known position
+    /// (see [`update_target_info`]).
+    pub(in crate::character) fn speed(&self, character: Entity) -> Option<f32> {
+        Some(self.target_info(character)?.velocity.length())
+    }
+
+    /// When `character` started targeting, in virtual seconds.
+    pub(in crate::character) fn targeted_at(&self, character: Entity) -> Option<f32> {
+        Some(self.target_info(character)?.targeted_at)
+    }
+
+    fn target_info(&self, character: Entity) -> Option<&TargetInfo> {
+        let (target_info, _) = self.targets.get(character).ok()?;
+        Some(target_info)
+    }
+}
 
 /// Tracks the direction and distance of the target (or the watched entity without one). A target
 /// that is neither in sight nor held by a [`TargetLock`] stays at its last known position, as if

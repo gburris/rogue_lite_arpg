@@ -3,7 +3,7 @@
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, Diagnostics, RegisterDiagnostic};
 use bevy::prelude::*;
 
-use super::{Brain, Targeting};
+use super::{Brain, KnownTargets};
 use crate::prelude::*;
 
 const BRAINS: DiagnosticPath = DiagnosticPath::const_new("game/ai/brains");
@@ -44,11 +44,16 @@ pub(super) fn plugin(app: &mut App) {
 
 fn measure_brains(
     mut diagnostics: Diagnostics,
-    brains: Query<(), With<Brain>>,
-    engaged_brains: Query<(), (With<Brain>, With<Targeting>)>,
+    brains: Query<Entity, With<Brain>>,
+    known_targets: KnownTargets,
 ) {
     diagnostics.add_measurement(&BRAINS, || brains.count() as f64);
-    diagnostics.add_measurement(&ENGAGED, || engaged_brains.count() as f64);
+    diagnostics.add_measurement(&ENGAGED, || {
+        brains
+            .iter()
+            .filter(|&character| known_targets.has_target(character))
+            .count() as f64
+    });
 }
 
 /// Publishes the decisions made since the previous frame, then resets the counts.

@@ -9,9 +9,7 @@ use super::considerations::{Behavior, BehaviorScoreExplanation};
 use super::diagnostics::DecisionStats;
 use super::engine::{assign_behaviors_to_slots, explain_behavior, has_absent_input};
 use super::inputs::{ConsiderationInput, DecisionInputComponents, DecisionInputs, DecisionQueries};
-use super::{
-    Action, Brain, MotionCommands, MotionFailed, MotionFinished, MotionKey, TargetLocationHint,
-};
+use super::{Action, Brain, KnownTargets, MotionCommands, MotionFailed, MotionFinished, MotionKey};
 use crate::prelude::*;
 
 /// Longest a committed behavior may run, in case its finish event never arrives.
@@ -278,21 +276,21 @@ fn passes_start_roll(behavior: Behavior, index: usize, missed_start_ids: &mut Ve
     false
 }
 
-/// Keeps each character's running motion on the motion its brain holds, steering by the location
-/// hint its [`TargetLocationHint`] holds, and stops it when the motion slot is empty; see
-/// [`MotionCommands::start`]. A finished motion is not started again, and a refused committed one
-/// ends; see [`on_motion_finished`] and [`on_motion_failed`].
+/// Keeps each character's running motion on the motion its brain holds, steering by its target's
+/// location hint, and stops it when the motion slot is empty; see [`MotionCommands::start`]. A
+/// finished motion is not started again, and a refused committed one ends; see
+/// [`on_motion_finished`] and [`on_motion_failed`].
 pub(super) fn issue_running_motion(
     mut motions: MotionCommands,
-    brains: Query<(Entity, &Brain, Option<&TargetLocationHint>)>,
+    known_targets: KnownTargets,
+    brains: Query<(Entity, &Brain)>,
 ) {
-    for (entity, brain, location_hint) in &brains {
+    for (entity, brain) in &brains {
         let Some(key) = brain.motion() else {
             motions.stop(entity);
             continue;
         };
-        let target = location_hint.map(TargetLocationHint::location_hint);
-        motions.start(entity, key, target);
+        motions.start(entity, key, known_targets.location_hint(entity));
     }
 }
 

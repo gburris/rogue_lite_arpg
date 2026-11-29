@@ -26,7 +26,7 @@ use self::inputs::DecisionInputs;
 use super::motion::{
     Home, HomeArea, MotionCommands, MotionFailed, MotionFinished, MotionKey, MotionStatus,
 };
-use super::perception::{TargetInfo, TargetLocationHint, Targeting};
+use super::perception::KnownTargets;
 use crate::character::npc::VILLAGER;
 use crate::prelude::*;
 

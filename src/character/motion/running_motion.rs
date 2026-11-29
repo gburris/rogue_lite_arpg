@@ -34,7 +34,7 @@ impl RunningMotion {
     }
 }
 
-/// Makes this running motion steer by `target`, such as a `LocationHint`.
+/// Makes this running motion steer by `target`, such as a location hint.
 #[derive(Component, Clone, Copy, Debug)]
 #[relationship(relationship_target = SteeringMotions)]
 pub(super) struct SteeringMotionOf {

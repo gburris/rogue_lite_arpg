@@ -104,16 +104,16 @@ fn turn_enemies(world: &mut World, enemies: &[Entity], facing: Facing) {
 }
 
 fn aggro_enemies_on_player(world: &mut World, enemies: &[Entity]) -> BrpResult<()> {
-    let player = world
-        .query_filtered::<Entity, With<Player>>()
+    let (player, player_transform) = world
+        .query_filtered::<(Entity, &Transform), With<Player>>()
         .single(world)
         .map_err(|error| BrpError::internal(format!("no player to aggro on: {error}")))?;
+    let player_position = player_transform.translation.xy();
+    let now = world.resource::<Time<Virtual>>().elapsed_secs();
 
-    let mut commands = world.commands();
     for &enemy in enemies {
-        lock_onto_target(&mut commands, enemy, player);
+        world.spawn(attacker_hint(enemy, player, player_position, now));
     }
-    world.flush();
 
     Ok(())
 }

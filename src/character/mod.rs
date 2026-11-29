@@ -5,6 +5,7 @@ mod enemy;
 mod kinematics;
 mod motion;
 mod npc;
+mod perception;
 mod player;
 
 use avian2d::prelude::*;
@@ -18,19 +19,17 @@ use crate::prelude::*;
 pub mod prelude {
     pub use super::Character;
     pub use super::ability::{Abilities, Ability};
-    #[cfg(feature = "dev")]
-    pub use super::brain::TargetInfo;
-    #[cfg(feature = "dev_native")]
-    pub use super::brain::lock_onto_target;
     pub use super::brain::{Brain, ScoreTrace};
-    #[cfg(feature = "dev_tools")]
-    pub use super::brain::{SightRay, TargetLock, Targeting, VisionCone};
     pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
     };
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
     pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
+    #[cfg(feature = "dev")]
+    pub use super::perception::{KnownTargets, TargetInfo};
+    #[cfg(feature = "dev_tools")]
+    pub use super::perception::{RecentHit, SightRay, VisionCone, attacker_hint};
     pub use super::player::{
         Attribute, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
         PlayerInteraction, PlayerInteractionRadius,
@@ -42,7 +41,12 @@ pub mod prelude {
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((player::plugin, enemy::plugin, npc::plugin));
 
-    app.add_plugins((animation::plugin, brain::plugin, motion::plugin));
+    app.add_plugins((
+        animation::plugin,
+        brain::plugin,
+        motion::plugin,
+        perception::plugin,
+    ));
 
     app.add_observer(ability::on_ability_added);
 

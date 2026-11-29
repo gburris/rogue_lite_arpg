@@ -4,10 +4,9 @@ use rand::{RngExt, rng};
 use serde::Deserialize;
 
 use super::{Enemy, bat, mage, warrior};
-use crate::character::brain::{
-    Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE, SightRay, Watching,
-};
+use crate::character::brain::{Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE};
 use crate::character::motion::{Chase, Home, HomeArea, MotionCommands, ReturnToHome, Wander};
+use crate::character::perception::{SightRay, Watching};
 use crate::character::physical_collider;
 use crate::interval::Interval;
 use crate::prelude::*;

@@ -53,8 +53,8 @@ pub struct StressArena {
 /// How enemies find the player, from `--engagement`. Each variant's doc is its `--help` text.
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
 enum Engagement {
-    /// Every enemy targets the player from spawn and keeps the target, since the idle player
-    /// never hits back. Every run has the same fight, for repeatable A/B runs.
+    /// Every enemy targets the player from spawn and keeps tracking it, as if the player hit it
+    /// every frame. Every run has the same fight, for repeatable A/B runs.
     #[default]
     All,
     /// Enemies engage on sight, as in normal play. Runs get a heavy or a calm fight by chance.
@@ -159,7 +159,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(Startup, disable_vsync);
     app.add_systems(
         Update,
-        move_scripted_player.in_set(InGameSystems::PlayerInput),
+        (move_scripted_player, keep_enemies_engaged).in_set(InGameSystems::PlayerInput),
     );
 
     let Some(measure_seconds) = stress_args.seconds else {
@@ -265,22 +265,42 @@ fn move_scripted_player(
     }
 }
 
+/// Restarts every enemy's [`RecentHit`] on the player under [`Engagement::All`], so no enemy
+/// forgets the player.
+fn keep_enemies_engaged(stress_arena: Res<StressArena>, mut recent_hits: Query<&mut RecentHit>) {
+    match stress_arena.engagement {
+        Engagement::All => {}
+        Engagement::Sight | Engagement::None => return,
+    }
+    for mut recent_hit in &mut recent_hits {
+        recent_hit.reset();
+    }
+}
+
 /// Applies the run's [`Engagement`] to each enemy as it spawns.
 fn on_enemy_added(
     enemy_added: On<Add<Enemy>>,
     mut commands: Commands,
     stress_arena: Res<StressArena>,
-    player: Single<Entity, With<Player>>,
+    time: Res<Time<Virtual>>,
+    player: Single<(Entity, &Transform), With<Player>>,
 ) {
-    let mut enemy = commands.entity(enemy_added.entity);
     match stress_arena.engagement {
         Engagement::All => {
-            enemy.insert((Targeting(*player), TargetLock));
+            let (player, player_transform) = *player;
+            commands.spawn(attacker_hint(
+                enemy_added.entity,
+                player,
+                player_transform.translation.xy(),
+                time.elapsed_secs(),
+            ));
         }
         Engagement::Sight => {}
         // Blind enemies still run their sight rays.
         Engagement::None => {
-            enemy.insert(VisionCone::blind());
+            commands
+                .entity(enemy_added.entity)
+                .insert(VisionCone::blind());
         }
     }
 }

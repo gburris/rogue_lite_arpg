@@ -90,8 +90,6 @@ pub(super) struct EnemyData {
     vision: &'static Vision,
     sight_ray: &'static SightRay,
     target_info: &'static TargetInfo,
-    has_target: Has<Targeting>,
-    has_target_lock: Has<TargetLock>,
 }
 
 #[derive(QueryData)]
@@ -224,6 +222,7 @@ pub(super) struct GameSnapshot<'w, 's> {
     inventory_items: Query<'w, 's, InventoryItemData>,
     names: Query<'w, 's, &'static Name>,
     enemies: Query<'w, 's, EnemyData, With<Enemy>>,
+    known_targets: KnownTargets<'w, 's>,
     actions: ActionStatus<'w, 's>,
     npcs: Query<'w, 's, NpcData, With<Npc>>,
     projectiles: Query<'w, 's, &'static Transform, With<Projectile>>,
@@ -245,7 +244,10 @@ impl GameSnapshot<'_, '_> {
         let enemies: Vec<Value> = self
             .enemies
             .iter()
-            .map(|enemy| describe_enemy(&enemy, self.actions.is_attacking(enemy.entity)))
+            .map(|enemy| {
+                let attacking = self.actions.is_attacking(enemy.entity);
+                describe_enemy(&enemy, attacking, &self.known_targets)
+            })
             .collect();
         let npcs: Vec<Value> = self.npcs.iter().map(|npc| describe_npc(&npc)).collect();
         let projectiles: Vec<[f32; 2]> = self.projectiles.iter().map(position).collect();
@@ -368,7 +370,16 @@ fn describe_inventory_item(entity: Entity, item: &InventoryItemDataItem) -> Valu
     })
 }
 
-fn describe_enemy(enemy: &EnemyDataItem, attacking: bool) -> Value {
+fn describe_enemy(enemy: &EnemyDataItem, attacking: bool, known_targets: &KnownTargets) -> Value {
+    let target_info = enemy.target_info;
+    let line_of_sight = known_targets
+        .is_in_sight(enemy.entity)
+        .unwrap_or(target_info.line_of_sight);
+    let target_distance = known_targets
+        .distance(enemy.entity)
+        .unwrap_or(target_info.distance);
+    let has_target = known_targets.has_target(enemy.entity);
+    let in_vision_cone = (!has_target).then(|| target_info.in_vision_cone());
     let motion_name = enemy.brain.and_then(Brain::motion).map(MotionKey::name);
     let action = enemy.brain.and_then(Brain::action);
     let behavior_starts: Vec<(&str, f32)> = enemy
@@ -399,12 +410,11 @@ fn describe_enemy(enemy: &EnemyDataItem, attacking: bool) -> Value {
         "action": action.map(debug_name),
         "behaviors": behavior_names,
         "behavior_start_times": behavior_start_times,
-        "has_target": enemy.has_target,
-        "target_lock": enemy.has_target_lock,
-        "line_of_sight": enemy.target_info.line_of_sight,
-        "in_vision_cone": enemy.target_info.in_vision_cone(),
+        "has_target": has_target,
+        "line_of_sight": line_of_sight,
+        "in_vision_cone": in_vision_cone,
         "sight_range": enemy.sight_ray.range(),
-        "target_distance": enemy.target_info.distance,
+        "target_distance": target_distance,
         "attacking": attacking,
     })
 }

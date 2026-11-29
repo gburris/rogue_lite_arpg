@@ -33,7 +33,7 @@ pub mod prelude {
     #[cfg(feature = "dev_tools")]
     pub use super::dev::prelude::*;
     pub use super::items::prelude::*;
-    pub use super::lifespan::{Lifespan, despawn_all, schedule_component_removal};
+    pub use super::lifespan::{Lifespan, despawn_all};
     pub use super::menu::prelude::*;
     pub use super::source::{Cooldown, Reach};
     pub use super::ui::prelude::*;

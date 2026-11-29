@@ -4,7 +4,6 @@ mod decide;
 mod diagnostics;
 mod engine;
 mod inputs;
-mod perception;
 
 use bevy::prelude::*;
 use rand::RngExt;
@@ -24,20 +23,10 @@ use self::engine::validate_brain;
 pub(super) use self::engine::{CommitPolicy, Curve};
 pub(super) use self::inputs::ConsiderationInput;
 use self::inputs::DecisionInputs;
-#[cfg(feature = "dev")]
-pub use self::perception::TargetInfo;
-use self::perception::TargetLocationHint;
-#[cfg(feature = "dev_tools")]
-pub use self::perception::TargetLock;
-#[cfg(feature = "dev_tools")]
-pub use self::perception::Targeting;
-pub(super) use self::perception::Watching;
-#[cfg(feature = "dev_native")]
-pub use self::perception::lock_onto_target;
-pub use self::perception::{SightRay, VisionCone};
 use super::motion::{
     Home, HomeArea, MotionCommands, MotionFailed, MotionFinished, MotionKey, MotionStatus,
 };
+use super::perception::KnownTargets;
 use crate::character::npc::VILLAGER;
 use crate::prelude::*;
 
@@ -271,13 +260,9 @@ impl Brain {
     }
 }
 
-/// Ordered brain phases. Perception feeds targeting, aim, decisions, and execution of those
-/// decisions.
+/// Ordered brain phases: decisions, then execution of those decisions.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum BrainSystems {
-    Perception,
-    Targeting,
-    Aim,
     Decision,
     Execute,
 }
@@ -297,22 +282,12 @@ pub(super) fn plugin(app: &mut App) {
 
     app.configure_sets(
         Update,
-        (
-            (
-                BrainSystems::Perception,
-                BrainSystems::Targeting,
-                BrainSystems::Aim,
-            )
-                .chain()
-                .in_set(SimulationSystems::Perceive),
-            (BrainSystems::Decision, BrainSystems::Execute)
-                .chain()
-                .in_set(SimulationSystems::Act),
-        ),
+        (BrainSystems::Decision, BrainSystems::Execute)
+            .chain()
+            .in_set(SimulationSystems::Act),
     );
 
-    app.add_plugins(perception::plugin)
-        .add_observer(decide::on_motion_finished)
+    app.add_observer(decide::on_motion_finished)
         .add_observer(decide::on_motion_failed)
         .add_observer(decide::on_action_finished)
         .add_observer(decide::on_action_failed)

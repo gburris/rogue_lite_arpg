@@ -7,11 +7,11 @@ use crate::character::animation::AnimationSheet;
 use crate::character::brain::{
     Action, Behavior, BrainDefinition, CAST_DISTANCE_RANGE, CAST_HYSTERESIS, CAST_MAX_RANGE,
     CAST_MIN_RANGE, CHASE_CAST_RANGE, CommitPolicy, Consideration, ConsiderationInput, Curve,
-    INSIDE_OUTER_CAST_EDGE, LINE_OF_SIGHT, RETURN_TO_HOME, SEEK_LOST_TARGET, SightRay, WANDER,
-    consideration, distance_threshold, flag, flag_kept_while_current, reach_fraction_threshold,
-    within_reach,
+    INSIDE_OUTER_CAST_EDGE, LINE_OF_SIGHT, RETURN_TO_HOME, SEEK_LOST_TARGET, WANDER, consideration,
+    distance_threshold, flag, flag_kept_while_current, reach_fraction_threshold, within_reach,
 };
 use crate::character::motion::{KeepDistance, MotionKey, MotionSources, Orbit, Swoop, TurnRate};
+use crate::character::perception::SightRay;
 use crate::interval::Interval;
 use crate::prelude::*;
 
@@ -64,7 +64,7 @@ const BREATH_DISTANCE: Consideration = consideration(
 /// Zero for the first second after spotting a target, full a second later.
 const BREATH_WARMED_UP: Consideration = consideration(
     "breath warmed up",
-    ConsiderationInput::SecondsSinceTargeted,
+    ConsiderationInput::SecondsSinceNoticed,
     Interval::new(1.0, 2.0),
     Curve::Linear,
 );

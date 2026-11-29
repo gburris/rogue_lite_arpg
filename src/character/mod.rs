@@ -30,6 +30,8 @@ pub mod prelude {
     pub use super::perception::{KnownTargets, TargetInfo};
     #[cfg(feature = "dev_tools")]
     pub use super::perception::{RecentHit, SightRay, VisionCone, attacker_hint};
+    #[cfg(feature = "dev")]
+    pub use super::player::CombatControl;
     pub use super::player::{
         Attribute, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
         PlayerInteraction, PlayerInteractionRadius,

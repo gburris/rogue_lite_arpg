@@ -372,12 +372,10 @@ fn describe_inventory_item(entity: Entity, item: &InventoryItemDataItem) -> Valu
 
 fn describe_enemy(enemy: &EnemyDataItem, attacking: bool, known_targets: &KnownTargets) -> Value {
     let target_info = enemy.target_info;
-    let line_of_sight = known_targets
-        .is_in_sight(enemy.entity)
-        .unwrap_or(target_info.line_of_sight);
-    let target_distance = known_targets
-        .distance(enemy.entity)
-        .unwrap_or(target_info.distance);
+    let (line_of_sight, target_distance) = match known_targets.target(enemy.entity) {
+        Some(target) => (target.is_in_sight(), target.distance()),
+        None => (target_info.line_of_sight, target_info.distance),
+    };
     let has_target = known_targets.has_target(enemy.entity);
     let in_vision_cone = (!has_target).then(|| target_info.in_vision_cone());
     let motion_name = enemy.brain.and_then(Brain::motion).map(MotionKey::name);

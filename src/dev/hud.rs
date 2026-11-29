@@ -7,12 +7,14 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use bevy::dev_tools::fps_overlay::{FpsOverlayConfig, FpsOverlaySystems};
+use bevy::dev_tools::fps_overlay::{FpsOverlayConfig, FpsOverlayPlugin, FpsOverlaySystems};
 use bevy::diagnostic::{
     Diagnostic, DiagnosticsStore, EntityCountDiagnosticsPlugin, SystemInformationDiagnosticsPlugin,
 };
 use bevy::prelude::*;
 use bevy::time::common_conditions::on_timer;
+
+use crate::prelude::*;
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -53,19 +55,28 @@ struct DetailedHudText;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
+        FpsOverlayPlugin::default(),
         EntityCountDiagnosticsPlugin::default(),
         SystemInformationDiagnosticsPlugin,
-    ));
+    ))
+    .configure_sets(
+        Update,
+        // The overlay only touches its own text and nodes.
+        (FpsOverlaySystems::Customize, FpsOverlaySystems::UpdateText)
+            .ambiguous_with(InGameSystems::HudOverlay)
+            .ambiguous_with(MainSystems::Shared),
+    );
     app.add_systems(
         Update,
         (
             // Before the overlay reads its config, so a toggle shows on the same frame.
             cycle_hud_mode.before(FpsOverlaySystems::Customize),
-            // The overlay only writes the text of its own `FpsText` entities.
+            // The overlay and the HUD overlay phase only write the text of their own entities.
             refresh_detailed_hud
                 .run_if(on_timer(REFRESH_INTERVAL))
                 .ambiguous_with(FpsOverlaySystems::Customize)
-                .ambiguous_with(FpsOverlaySystems::UpdateText),
+                .ambiguous_with(FpsOverlaySystems::UpdateText)
+                .ambiguous_with(InGameSystems::HudOverlay),
         ),
     );
 }

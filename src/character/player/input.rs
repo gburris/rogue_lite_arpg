@@ -7,7 +7,8 @@ use super::interact::PlayerInteractionInput;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_input_context::<Player>();
+    app.add_input_context::<Player>()
+        .add_input_context::<CombatControl>();
 
     // Use Equipment Logic
     app.add_observer(on_use_mainhand_input)
@@ -62,7 +63,9 @@ pub(super) fn player_actions() -> impl Scene {
                 --
                 {preset::axial::left_stick()}
             ]
-            --
+        ]
+        CombatControl
+        Actions<CombatControl> [
             Action::<AimInput>::new()
             Bindings [
                 Binding::mouse_motion()
@@ -108,9 +111,14 @@ fn set_controls(
     activity: ContextActivity<Player>,
 ) -> impl Fn(Commands, Single<Entity, With<Player>>) {
     move |mut commands, player| {
-        commands.entity(*player).insert(activity);
+        let combat_activity = ContextActivity::<CombatControl>::new(*activity);
+        commands.entity(*player).insert((activity, combat_activity));
     }
 }
+
+/// The input context for the player's aim and hand uses.
+#[derive(Component, Clone, Default)]
+pub struct CombatControl;
 
 #[derive(InputAction)]
 #[action_output(bool)]

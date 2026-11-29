@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::methods::{debug_name, parse_params};
+use crate::dev::ControlTime;
 use crate::prelude::*;
 
 #[expect(
@@ -47,17 +48,22 @@ struct TimeParams {
 
 pub(super) fn control_time(
     In(params): In<Option<Value>>,
-    mut virtual_time: ResMut<Time<Virtual>>,
+    virtual_time: Res<Time<Virtual>>,
+    mut time_requests: MessageWriter<ControlTime>,
 ) -> BrpResult {
     let TimeParams { paused, speed } = parse_params(params)?;
 
     match paused {
-        Some(true) => virtual_time.pause(),
-        Some(false) => virtual_time.unpause(),
+        Some(true) => {
+            time_requests.write(ControlTime::Pause);
+        }
+        Some(false) => {
+            time_requests.write(ControlTime::Resume);
+        }
         None => {}
     }
     if let Some(speed) = speed {
-        virtual_time.set_relative_speed(speed);
+        time_requests.write(ControlTime::SetSpeed { speed });
     }
 
     Ok(json!({

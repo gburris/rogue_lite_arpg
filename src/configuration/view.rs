@@ -25,13 +25,23 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(FixedUpdate, ysort_transforms.in_set(MainSystems::InGame));
 
     #[cfg(feature = "dev")]
-    app.add_systems(
+    app.insert_gizmo_config(
+        CameraGizmos,
+        GizmoConfig {
+            enabled: false,
+            ..default()
+        },
+    )
+    .add_systems(
         Update,
-        draw_camera_debug_gizmos
-            .in_set(InGameSystems::HudOverlay)
-            .run_if(resource_exists::<DebugRenderEnabled>),
+        draw_camera_debug_gizmos.in_set(InGameSystems::HudOverlay),
     );
 }
+
+/// The gizmo group of the camera's debug drawing.
+#[cfg(feature = "dev")]
+#[derive(GizmoConfigGroup, Default, Reflect)]
+pub struct CameraGizmos;
 
 #[derive(Component, Clone)]
 pub struct YSort {
@@ -247,7 +257,7 @@ fn find_camera_target(player_position: Vec2, aim: Vec2) -> Vec2 {
 fn draw_camera_debug_gizmos(
     player: Single<&Transform, (With<Player>, Without<PlayerAim>, Without<Camera>)>,
     player_aim: Single<&Transform, With<PlayerAim>>,
-    mut gizmos: Gizmos,
+    mut gizmos: Gizmos<CameraGizmos>,
 ) {
     let player_position = player.translation.xy();
     let aim = player_aim.translation.xy();

@@ -1,137 +1,25 @@
 use std::fmt::Write as _;
 
-use avian2d::prelude::*;
-use bevy::color::palettes::css::{GREEN, RED, YELLOW};
-#[cfg(not(target_arch = "wasm32"))]
-use bevy::dev_tools::fps_overlay::{FpsOverlayPlugin, FpsOverlaySystems};
-use bevy::dev_tools::states::log_transitions;
-use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings};
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::prelude::*;
 
-pub(super) fn plugin(app: &mut App) {
-    app.add_plugins(PhysicsDebugPlugin)
-        .insert_gizmo_config(
-            PhysicsGizmos::default(),
-            GizmoConfig {
-                enabled: false,
-                ..default()
-            },
-        )
-        // Enable system ambiguity detection
-        .edit_schedule(Update, |schedule| {
-            schedule.set_build_settings(ScheduleBuildSettings {
-                ambiguity_detection: LogLevel::Warn,
-                ..default()
-            });
-        })
-        .add_systems(
-            Update,
-            (
-                toggle_debug_render
-                    .in_set(InGameSystems::PlayerInput)
-                    .ambiguous_with_all(),
-                (
-                    debug_vision,
-                    spawn_enemy_ai_labels,
-                    update_enemy_ai_labels,
-                    debug_target_lines,
-                )
-                    .in_set(InGameSystems::HudOverlay)
-                    .run_if(resource_exists::<DebugRenderEnabled>),
-                cleanup_enemy_ai_labels
-                    .in_set(InGameSystems::HudOverlay)
-                    .run_if(not(resource_exists::<DebugRenderEnabled>)),
-            ),
-        );
-
-    app.add_systems(Update, log_transitions::<AppState>);
-    app.add_systems(Update, log_transitions::<Menu>);
-
-    #[cfg(not(target_arch = "wasm32"))]
-    app.add_plugins(FpsOverlayPlugin::default()).configure_sets(
-        Update,
-        // The overlay only touches its own text and nodes.
-        (FpsOverlaySystems::Customize, FpsOverlaySystems::UpdateText)
-            .ambiguous_with(InGameSystems::HudOverlay)
-            .ambiguous_with(MainSystems::Shared),
-    );
-}
-
-/// Present while debug rendering is toggled on.
-#[derive(Resource)]
-pub struct DebugRenderEnabled;
-
-fn toggle_debug_render(
-    mut commands: Commands,
-    keyboard_input: Res<ButtonInput<KeyCode>>,
-    mut config_store: ResMut<GizmoConfigStore>,
-    debug_enabled: Option<Res<DebugRenderEnabled>>,
-) {
-    if keyboard_input.just_pressed(KeyCode::Comma) {
-        if debug_enabled.is_some() {
-            commands.remove_resource::<DebugRenderEnabled>();
-        } else {
-            commands.insert_resource(DebugRenderEnabled);
-        }
-        let config = config_store.config_mut::<PhysicsGizmos>().0;
-        config.enabled = !config.enabled;
-    }
-}
-
-/// Draws debug gizmos for AI vision direction and cone angles.
-fn debug_vision(mut gizmos: Gizmos, query: Query<(&Transform, &Vision)>) {
-    for (transform, vision) in &query {
-        let origin = transform.translation.xy();
-        let forward = vision.aim_direction;
-
-        gizmos.arrow_2d(origin, origin + forward * 64.0, GREEN);
-
-        let left = Rot2::degrees(45.0) * forward;
-        let right = Rot2::degrees(-45.0) * forward;
-
-        gizmos.line_2d(origin, origin + left * 64.0, YELLOW);
-        gizmos.line_2d(origin, origin + right * 64.0, YELLOW);
-    }
-}
-
-/// Draws a line from each enemy with a target toward where it believes its target is.
-/// Green means a clear ray, red means the ray is blocked.
-fn debug_target_lines(
-    mut gizmos: Gizmos,
-    enemies: Query<(Entity, &Transform), With<Enemy>>,
-    known_targets: KnownTargets,
-) {
-    for (enemy, transform) in &enemies {
-        let Some(believed_position) = known_targets.believed_position(enemy) else {
-            continue;
-        };
-        let color = if known_targets.is_in_sight(enemy) == Some(true) {
-            GREEN
-        } else {
-            RED
-        };
-        gizmos.line_2d(transform.translation.xy(), believed_position, color);
-    }
-}
-
 /// Marker on the floating [`Text2d`] above a debug-tracked enemy.
 #[derive(Component, Default, Clone)]
-struct EnemyAiLabel;
+pub(super) struct EnemyAiLabel;
 
 /// Marker on enemies that already have a label child (and a [`ScoreTrace`]),
 /// so spawn runs once.
 #[derive(Component)]
-struct HasAiLabel;
+pub(super) struct HasAiLabel;
 
 /// Height of the floating label above the enemy's center, in world units.
 const AI_LABEL_HEIGHT: f32 = 30.0;
 
-/// Spawns one floating label per enemy while the debug overlay is enabled,
+/// Spawns one floating label per enemy while the Tags layer is shown,
 /// and starts tracing its brain's scores.
-fn spawn_enemy_ai_labels(
+pub(super) fn spawn_enemy_ai_labels(
     mut commands: Commands,
     enemies: Query<Entity, (With<Enemy>, Without<HasAiLabel>)>,
 ) {
@@ -155,7 +43,7 @@ fn spawn_enemy_ai_labels(
 /// Refreshes each label in plain words: the motion, the target distance
 /// in world units, whether the enemy sees you and is attacking, and the score
 /// trace of its last decision.
-fn update_enemy_ai_labels(
+pub(super) fn update_enemy_ai_labels(
     enemies: Query<(&Brain, Option<&RunningMotion>, Option<&ScoreTrace>), With<Enemy>>,
     known_targets: KnownTargets,
     wander_progress: Query<&WanderProgress>,
@@ -171,8 +59,9 @@ fn update_enemy_ai_labels(
             .and_then(|running_motion| wander_progress.get(running_motion.get()).ok());
         let attacking = actions.is_attacking(enemy);
         let mode = short_activity(brain, wander);
-        if let Some(distance) = known_targets.distance(enemy) {
-            let sight = if known_targets.is_in_sight(enemy) == Some(true) {
+        if let Some(target) = known_targets.target(enemy) {
+            let distance = target.distance();
+            let sight = if target.is_in_sight() {
                 "sees you"
             } else {
                 "blocked"
@@ -244,8 +133,8 @@ fn append_score_trace(label: &mut String, brain: &Brain, score_trace: &ScoreTrac
     }
 }
 
-/// Removes floating labels and score traces once the debug overlay is toggled off.
-fn cleanup_enemy_ai_labels(
+/// Removes floating labels and score traces once the Tags layer is hidden.
+pub(super) fn cleanup_enemy_ai_labels(
     mut commands: Commands,
     labels: Query<Entity, With<EnemyAiLabel>>,
     marked: Query<Entity, With<HasAiLabel>>,

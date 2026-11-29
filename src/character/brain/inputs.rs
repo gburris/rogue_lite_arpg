@@ -12,7 +12,7 @@ pub enum ConsiderationInput {
     HasTarget,
     LineOfSight,
     TargetDistance,
-    /// The target's speed; see [`KnownTargets::speed`].
+    /// The target's speed; see [`KnownTargets::target`].
     TargetSpeed,
     MissingHealth,
     ManaFraction,
@@ -139,9 +139,15 @@ impl DecisionInputs<'_, '_, '_> {
         let known_targets = &self.queries.known_targets;
         match input {
             ConsiderationInput::HasTarget => Some(f32::from(known_targets.has_target(character))),
-            ConsiderationInput::LineOfSight => known_targets.is_in_sight(character).map(f32::from),
-            ConsiderationInput::TargetDistance => known_targets.distance(character),
-            ConsiderationInput::TargetSpeed => known_targets.speed(character),
+            ConsiderationInput::LineOfSight => known_targets
+                .target(character)
+                .map(|target| f32::from(target.is_in_sight())),
+            ConsiderationInput::TargetDistance => known_targets
+                .target(character)
+                .map(|target| target.distance()),
+            ConsiderationInput::TargetSpeed => {
+                known_targets.target(character).map(|target| target.speed())
+            }
             ConsiderationInput::MissingHealth => Some(
                 1.0 - self
                     .components
@@ -177,9 +183,9 @@ impl DecisionInputs<'_, '_, '_> {
                 let reach = self.queries.actions.reach(character, key);
                 Some(reach_fraction(closest.distance, reach))
             }
-            ConsiderationInput::SecondsSinceNoticed => {
-                known_targets.seconds_since_noticed(character)
-            }
+            ConsiderationInput::SecondsSinceNoticed => known_targets
+                .target(character)
+                .map(|target| target.seconds_since_noticed()),
             ConsiderationInput::ActionUsable(key) => Some(f32::from(self.is_action_usable(key))),
             ConsiderationInput::MovementBlocked => {
                 Some(f32::from(self.components.blocked.is_blocked()))
@@ -212,7 +218,8 @@ impl DecisionInputs<'_, '_, '_> {
         let distance = self
             .queries
             .known_targets
-            .distance(self.components.entity)?;
+            .target(self.components.entity)?
+            .distance();
         Some(reach_fraction(distance, reach))
     }
 }

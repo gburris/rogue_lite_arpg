@@ -9,7 +9,6 @@ description = "Baba Yaga is a 2D action RPG about a witch who wants to eat you."
 bevy = { version = "0.20.1", default-features = false, features = [
     "2d",
     "ui",
-    "bevy_feathers",
     "webgpu",
 ] }
 bevy_ecs_tilemap = "0.20.0"
@@ -50,6 +49,9 @@ dev = [
     "bevy/sysinfo_plugin",
     # Improve error messages coming from Bevy
     "bevy/track_location",
+    # Widgets for the dev workbench, and its settings saved between runs (see `dev/workbench/`).
+    "bevy/bevy_feathers",
+    "bevy/bevy_settings",
     "bevy/debug",
     # Dump schedule graphs to DOT files (see `dev/schedule_dump.rs`).
     "dep:bevy_mod_debugdump",

@@ -90,8 +90,6 @@ pub(super) struct EnemyData {
     vision: &'static Vision,
     sight_ray: &'static SightRay,
     target_info: &'static TargetInfo,
-    has_target: Has<Targeting>,
-    has_target_lock: Has<TargetLock>,
 }
 
 #[derive(QueryData)]
@@ -380,7 +378,8 @@ fn describe_enemy(enemy: &EnemyDataItem, attacking: bool, known_targets: &KnownT
     let target_distance = known_targets
         .distance(enemy.entity)
         .unwrap_or(target_info.distance);
-    let in_vision_cone = (!enemy.has_target).then(|| target_info.in_vision_cone());
+    let has_target = known_targets.has_target(enemy.entity);
+    let in_vision_cone = (!has_target).then(|| target_info.in_vision_cone());
     let motion_name = enemy.brain.and_then(Brain::motion).map(MotionKey::name);
     let action = enemy.brain.and_then(Brain::action);
     let behavior_starts: Vec<(&str, f32)> = enemy
@@ -411,8 +410,7 @@ fn describe_enemy(enemy: &EnemyDataItem, attacking: bool, known_targets: &KnownT
         "action": action.map(debug_name),
         "behaviors": behavior_names,
         "behavior_start_times": behavior_start_times,
-        "has_target": enemy.has_target,
-        "target_lock": enemy.has_target_lock,
+        "has_target": has_target,
         "line_of_sight": line_of_sight,
         "in_vision_cone": in_vision_cone,
         "sight_range": enemy.sight_ray.range(),

@@ -3,18 +3,21 @@ use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use super::Watching;
+use super::{VisionCone, Watching};
 use crate::prelude::*;
 
-/// Seconds a character keeps a target it can no longer see.
-const TARGET_MEMORY_SECONDS: f32 = 3.0;
+/// Seconds a character keeps a hint whose subject it no longer tracks.
+const HINT_MEMORY_SECONDS: f32 = 3.0;
+
+/// Seconds a hit keeps its attacker tracked without sight.
+const RECENT_HIT_SECONDS: f32 = 6.0;
 
 /// Distance within which a character notices the watched entity even outside its vision cone.
 const NOTICE_DISTANCE: f32 = 3.0 * TILE_SIZE as f32;
 
-/// What a character perceives of the entity it watches for, while it targets nothing; see
+/// What a character perceives of the entity it watches for, while it knows nothing; see
 /// [`update_watched_entity_info`].
-#[derive(Component, Default, Clone)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub struct TargetInfo {
     /// Distance to the observed entity.
     pub distance: f32,
@@ -52,142 +55,157 @@ impl TargetInfo {
     }
 }
 
-/// The entity this one fights, added on sight or when damaged.
-#[derive(Component)]
-#[relationship(relationship_target = TargetedBy)]
-pub struct Targeting(pub Entity);
-
-/// Inverse of [`Targeting`].
-#[derive(Component)]
-#[relationship_target(relationship = Targeting)]
-pub struct TargetedBy(Vec<Entity>);
-
-/// Where a character believes its target is, as an entity its motions steer by. A targeting
-/// character with a `VisionCone` has one for as long as it targets; see [`forget_untracked_hints`].
+/// Links a location hint to the character that holds it. A location hint is one character's
+/// belief about one entity it knows, its [`SubjectHintOf`], and its `Transform` is where the
+/// character believes that entity is. Motions steer by it.
 #[derive(Component, Clone, Copy, Debug)]
-#[relationship(relationship_target = TargetLocationHint)]
-pub(in crate::character) struct LocationHint {
+#[relationship(relationship_target = LocationHints)]
+pub(super) struct LocationHintOf {
     pub character: Entity,
 }
 
-/// The [`LocationHint`] for this character's target.
+/// The location hints a character holds, one per entity it knows.
 #[derive(Component, Debug)]
-#[relationship_target(relationship = LocationHint, linked_spawn)]
-pub(in crate::character) struct TargetLocationHint(Entity);
+#[relationship_target(relationship = LocationHintOf, linked_spawn)]
+pub(super) struct LocationHints(Vec<Entity>);
 
-impl TargetLocationHint {
-    pub(super) fn get(&self) -> Entity {
-        self.0
-    }
+/// Links a location hint to the entity it is about.
+#[derive(Component, Clone, Copy, Debug)]
+#[relationship(relationship_target = SubjectHints)]
+pub(super) struct SubjectHintOf {
+    pub subject: Entity,
 }
 
-/// When a character noticed the target of its [`LocationHint`], in virtual seconds.
+/// The location hints characters hold about this entity.
+#[derive(Component, Debug)]
+#[relationship_target(relationship = SubjectHintOf, linked_spawn)]
+pub(super) struct SubjectHints(Vec<Entity>);
+
+/// When a character noticed the subject of its location hint, in virtual seconds.
 #[derive(Component, Clone, Copy, Debug, Deref)]
 struct NoticedAt(f32);
 
-/// Whether a character sees the target of its [`LocationHint`], updated every frame by the sight
+/// Whether a character sees the subject of its location hint, updated every frame by the sight
 /// check.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct LocationHintSight {
     pub in_sight: bool,
 }
 
-/// Tracks the target's position without line of sight until removed. Damage aggro schedules its
-/// removal.
-#[derive(Component)]
-pub struct TargetLock;
+/// Keeps a location hint tracked without sight for [`RECENT_HIT_SECONDS`] after its subject hit
+/// the character. Each hit restarts it.
+#[derive(Component, Clone, Debug, Deref, DerefMut)]
+pub struct RecentHit(Timer);
 
-/// The components of a [`LocationHint`] that [`KnownTargets`] reads.
+impl Default for RecentHit {
+    fn default() -> Self {
+        Self(Timer::from_seconds(RECENT_HIT_SECONDS, TimerMode::Once))
+    }
+}
+
+/// The components of a location hint that [`KnownTargets`] reads.
 #[derive(QueryData)]
 struct LocationHintData {
+    entity: Entity,
     transform: &'static Transform,
+    subject_hint_of: &'static SubjectHintOf,
     noticed_at: &'static NoticedAt,
     sight: &'static LocationHintSight,
     is_untracked: Has<Lifespan>,
 }
 
-/// What each character knows about the target it fights, read from its [`LocationHint`]. Each
-/// read is `None` (or `false`) while the character targets nothing.
+/// What each character knows about its target, the nearest of its location hints. Each read is
+/// `None` (or `false`) while the character knows nothing.
 #[derive(SystemParam)]
 pub struct KnownTargets<'w, 's> {
-    characters: Query<
-        'w,
-        's,
-        (
-            &'static Transform,
-            &'static Targeting,
-            &'static TargetLocationHint,
-        ),
-    >,
-    location_hints: Query<'w, 's, LocationHintData, With<LocationHint>>,
+    characters: Query<'w, 's, (&'static Transform, &'static LocationHints)>,
+    location_hints: Query<'w, 's, LocationHintData>,
     velocities: Query<'w, 's, &'static LinearVelocity>,
+    time: Res<'w, Time<Virtual>>,
 }
 
 impl<'s> KnownTargets<'_, 's> {
-    /// Whether `character` targets something.
+    /// Whether `character` knows anything to target.
     pub fn has_target(&self, character: Entity) -> bool {
         self.characters.contains(character)
     }
 
-    /// The location hint `character`'s motions steer by toward its target.
-    pub fn location_hint(&self, character: Entity) -> Option<Entity> {
-        let (_, _, location_hint) = self.characters.get(character).ok()?;
-        Some(location_hint.get())
+    /// The location hint for `character`'s target.
+    pub fn target_hint(&self, character: Entity) -> Option<Entity> {
+        let (_, location_hint) = self.nearest_hint(character)?;
+        Some(location_hint.entity)
+    }
+
+    /// Where `character` believes its target is.
+    pub fn believed_position(&self, character: Entity) -> Option<Vec2> {
+        let (_, location_hint) = self.nearest_hint(character)?;
+        Some(location_hint.transform.translation.xy())
     }
 
     /// Whether `character` sees its target.
     pub fn is_in_sight(&self, character: Entity) -> Option<bool> {
-        let (_, _, location_hint) = self.target_of(character)?;
+        let (_, location_hint) = self.nearest_hint(character)?;
         Some(location_hint.sight.in_sight)
     }
 
     /// How far `character` is from where it believes its target is.
     pub fn distance(&self, character: Entity) -> Option<f32> {
-        let (transform, _, location_hint) = self.target_of(character)?;
-        let believed_position = location_hint.transform.translation.xy();
-        Some(transform.translation.xy().distance(believed_position))
+        let (position, location_hint) = self.nearest_hint(character)?;
+        Some(position.distance(location_hint.transform.translation.xy()))
     }
 
     /// The speed of `character`'s target while its hint is tracked, zero otherwise.
     pub fn speed(&self, character: Entity) -> Option<f32> {
-        let (_, targeting, location_hint) = self.target_of(character)?;
+        let (_, location_hint) = self.nearest_hint(character)?;
         if location_hint.is_untracked {
             return Some(0.0);
         }
-        let velocity = self.velocities.get(targeting.0);
+        let velocity = self.velocities.get(location_hint.subject_hint_of.subject);
         Some(velocity.map_or(0.0, |velocity| velocity.length()))
     }
 
-    /// When `character` noticed its target, in virtual seconds.
-    pub fn noticed_at(&self, character: Entity) -> Option<f32> {
-        let (_, _, location_hint) = self.target_of(character)?;
-        Some(**location_hint.noticed_at)
+    /// Seconds since `character` noticed its target.
+    pub fn seconds_since_noticed(&self, character: Entity) -> Option<f32> {
+        let (_, location_hint) = self.nearest_hint(character)?;
+        Some(self.time.elapsed_secs() - **location_hint.noticed_at)
     }
 
-    fn target_of(
-        &self,
-        character: Entity,
-    ) -> Option<(&Transform, &Targeting, LocationHintDataItem<'_, 's>)> {
-        let (transform, targeting, location_hint) = self.characters.get(character).ok()?;
-        let location_hint = self.location_hints.get(location_hint.get()).ok()?;
-        Some((transform, targeting, location_hint))
+    /// The character's position and its nearest location hint, which is its target.
+    fn nearest_hint(&self, character: Entity) -> Option<(Vec2, LocationHintDataItem<'_, 's>)> {
+        let (transform, location_hints) = self.characters.get(character).ok()?;
+        let position = transform.translation.xy();
+        let distance_to = |location_hint: &LocationHintDataItem| {
+            position.distance_squared(location_hint.transform.translation.xy())
+        };
+        let nearest = self
+            .location_hints
+            .iter_many(location_hints.iter())
+            .map(|location_hint| location_hint.expect("location hint spawned without its facts"))
+            .min_by(|first, second| distance_to(first).total_cmp(&distance_to(second)))?;
+        Some((position, nearest))
     }
 }
 
-fn location_hint(character: Entity, position: Vec2, now: f32) -> impl Bundle {
+pub(super) fn location_hint(
+    character: Entity,
+    subject: Entity,
+    position: Vec2,
+    now: f32,
+) -> impl Bundle {
     (
         Name::new("Location hint"),
-        LocationHint { character },
+        LocationHintOf { character },
+        SubjectHintOf { subject },
         NoticedAt(now),
         Transform::from_translation(position.extend(0.0)),
     )
 }
 
-/// Tracks the direction and distance of the watched entity while the character targets nothing.
+/// Tracks the direction and distance of the watched entity while the character knows nothing.
 pub(super) fn update_watched_entity_info(
     mut characters: Query<
         (&mut TargetInfo, &Transform, &Watching),
-        (Without<Player>, Without<Targeting>),
+        (Without<Player>, Without<LocationHints>),
     >,
     watched_entities: Query<&Transform>,
 ) {
@@ -203,18 +221,14 @@ pub(super) fn update_watched_entity_info(
         });
 }
 
-/// Moves each tracked [`LocationHint`] onto its character's target. An untracked one, which has a
-/// [`Lifespan`], stays where the target was last tracked.
+/// Moves each tracked location hint onto its subject. An untracked one, which has a
+/// [`Lifespan`], stays where its subject was last tracked.
 pub(super) fn move_hints_to_subjects(
-    mut location_hints: Query<(&LocationHint, &mut Transform), Without<Lifespan>>,
-    characters: Query<&Targeting>,
-    subjects: Query<&Transform, Without<LocationHint>>,
+    mut location_hints: Query<(&SubjectHintOf, &mut Transform), Without<Lifespan>>,
+    subjects: Query<&Transform, Without<SubjectHintOf>>,
 ) {
-    for (location_hint, mut transform) in &mut location_hints {
-        let Ok(targeting) = characters.get(location_hint.character) else {
-            continue;
-        };
-        let Ok(subject_transform) = subjects.get(targeting.0) else {
+    for (subject_hint_of, mut transform) in &mut location_hints {
+        let Ok(subject_transform) = subjects.get(subject_hint_of.subject) else {
             continue;
         };
         let position = subject_transform
@@ -227,73 +241,44 @@ pub(super) fn move_hints_to_subjects(
     }
 }
 
-/// Gives a hint whose target is neither in sight nor held by a [`TargetLock`] a [`Lifespan`] of
-/// [`TARGET_MEMORY_SECONDS`], and takes it away once the target is tracked again. When it ends,
-/// the hint despawns and the character stops targeting; see
-/// [`on_location_hint_removed_stop_targeting`].
+/// Ends each [`RecentHit`] whose time is up. Then gives a location hint whose subject is neither
+/// in sight nor recently hit the character a [`Lifespan`] of [`HINT_MEMORY_SECONDS`], and takes it
+/// away once the subject is tracked again.
 pub(super) fn forget_untracked_hints(
     mut commands: Commands,
-    location_hints: Query<(Entity, &LocationHint, &LocationHintSight, Has<Lifespan>)>,
-    target_locks: Query<(), With<TargetLock>>,
+    time: Res<Time<Virtual>>,
+    mut location_hints: Query<(
+        Entity,
+        &LocationHintSight,
+        Option<&mut RecentHit>,
+        Has<Lifespan>,
+    )>,
 ) {
-    for (entity, location_hint, sight, has_lifespan) in &location_hints {
-        let is_tracked = sight.in_sight || target_locks.contains(location_hint.character);
+    for (location_hint, sight, recent_hit, has_lifespan) in &mut location_hints {
+        let mut is_recently_hit = false;
+        if let Some(mut recent_hit) = recent_hit {
+            is_recently_hit = !recent_hit.tick(time.delta()).is_finished();
+            if !is_recently_hit {
+                commands.entity(location_hint).remove::<RecentHit>();
+            }
+        }
+        let is_tracked = sight.in_sight || is_recently_hit;
         if is_tracked && has_lifespan {
-            commands.entity(entity).remove::<Lifespan>();
+            commands.entity(location_hint).remove::<Lifespan>();
         } else if !is_tracked && !has_lifespan {
             commands
-                .entity(entity)
-                .insert(Lifespan::new(TARGET_MEMORY_SECONDS));
+                .entity(location_hint)
+                .insert(Lifespan::new(HINT_MEMORY_SECONDS));
         }
     }
 }
 
-/// Spawns a [`LocationHint`] on the new target. It starts out seen when the character sees the
-/// watched entity, which is the target unless an attack chose another; the next sight check
-/// corrects it. Only on add, so re-inserts from repeated hits and target switches keep the hint
-/// and its [`NoticedAt`].
-pub(super) fn on_targeting_added_spawn_location_hint(
-    added: On<Add<Targeting>>,
-    mut commands: Commands,
-    time: Res<Time<Virtual>>,
-    characters: Query<(&Targeting, &TargetInfo)>,
-    transforms: Query<&Transform>,
-) {
-    let Ok((targeting, target_info)) = characters.get(added.entity) else {
-        return;
-    };
-    let Ok(target_transform) = transforms.get(targeting.0) else {
-        return;
-    };
-
-    commands.spawn((
-        location_hint(
-            added.entity,
-            target_transform.translation.xy(),
-            time.elapsed_secs(),
-        ),
-        LocationHintSight {
-            in_sight: target_info.line_of_sight,
-        },
-    ));
-}
-
-/// Despawns the [`LocationHint`] of a character that stops targeting, such as when its target
-/// despawns.
-pub(super) fn on_targeting_removed_despawn_location_hint(
-    removed: On<Remove<Targeting>>,
-    mut commands: Commands,
-    characters: Query<&TargetLocationHint>,
-) {
-    if let Ok(location_hint) = characters.get(removed.entity) {
-        commands.entity(location_hint.get()).try_despawn();
-    }
-}
-
-/// Stops targeting once the character's [`LocationHint`] is gone.
-pub(super) fn on_location_hint_removed_stop_targeting(
-    removed: On<Remove<TargetLocationHint>>,
-    mut commands: Commands,
-) {
-    commands.entity(removed.entity).try_remove::<Targeting>();
+/// Despawns the location hints about a defeated entity and the ones it holds, and removes its
+/// [`VisionCone`] so it notices nothing more.
+pub(super) fn on_defeated_forget_hints(defeated: On<Defeated>, mut commands: Commands) {
+    commands
+        .entity(defeated.entity)
+        .despawn_related::<SubjectHints>()
+        .despawn_related::<LocationHints>()
+        .remove::<VisionCone>();
 }

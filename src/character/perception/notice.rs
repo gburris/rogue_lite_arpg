@@ -4,14 +4,13 @@ use avian2d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
 
 use super::{
-    LocationHint, LocationHintSight, TargetInfo, TargetLocationHint, TargetLock, Targeting,
+    KnownTargets, LocationHintOf, LocationHintSight, LocationHints, RecentHit, SubjectHintOf,
+    TargetInfo, location_hint,
 };
 use crate::prelude::*;
 
-const TARGET_LOCK_SECONDS: f32 = 6.0;
-
-/// How wide an entity's vision cone is.
-#[derive(Component)]
+/// How wide an entity's vision cone is. Its presence turns noticing on.
+#[derive(Component, Clone, Copy, Debug)]
 #[component(immutable)]
 #[require(Vision, TargetInfo)]
 pub struct VisionCone {
@@ -34,12 +33,12 @@ impl VisionCone {
         Self { half_angle: 0.0 }
     }
 
-    fn contains_direction(&self, aim_direction: Vec2, direction: Vec2) -> bool {
+    fn contains_direction(self, aim_direction: Vec2, direction: Vec2) -> bool {
         direction.dot(aim_direction) > self.half_angle.cos()
     }
 }
 
-/// The ray a character sees its target along, cast toward the target's feet each frame.
+/// The ray a character sees along, cast each frame toward the feet of each entity it looks for.
 #[derive(Component, Clone, Debug, Default)]
 pub struct SightRay {
     origin: Vec2,
@@ -69,7 +68,7 @@ impl SightRay {
     }
 }
 
-/// The entity this one watches for, to target once sighted.
+/// The entity this one watches for, to notice once sighted.
 #[derive(Component, FromTemplate, Clone)]
 #[relationship(relationship_target = WatchedBy)]
 pub(in crate::character) struct Watching(pub Entity);
@@ -79,27 +78,37 @@ pub(in crate::character) struct Watching(pub Entity);
 #[relationship_target(relationship = Watching)]
 pub(in crate::character) struct WatchedBy(Vec<Entity>);
 
-/// Aims vision at the target's [`LocationHint`] while targeting, otherwise along the facing
+/// A location hint about `attacker`, which hit `character` from `position` at `now`; see
+/// [`RecentHit`].
+pub fn attacker_hint(character: Entity, attacker: Entity, position: Vec2, now: f32) -> impl Bundle {
+    (
+        location_hint(character, attacker, position, now),
+        LocationHintSight { in_sight: false },
+        RecentHit::default(),
+    )
+}
+
+/// Aims vision at where the character believes its target is, otherwise along the facing
 /// direction as far out as the watched entity.
 pub(super) fn update_aim_position(
     mut characters: Query<
         (
+            Entity,
             &mut Vision,
             &Transform,
             &TargetInfo,
             &FacingDirection,
-            Option<&TargetLocationHint>,
         ),
         Without<Player>,
     >,
-    location_hints: Query<&Transform, With<LocationHint>>,
+    known_targets: KnownTargets,
 ) {
     characters.par_iter_mut().for_each(
-        |(mut vision, transform, target_info, facing_direction, target_location_hint)| {
-            let hint_offset = target_location_hint
-                .and_then(|location_hint| location_hints.get(location_hint.get()).ok())
-                .map(|hint_transform| hint_transform.translation.xy() - transform.translation.xy());
-            if let Some(offset) = hint_offset {
+        |(character, mut vision, transform, target_info, facing_direction)| {
+            let target_offset = known_targets
+                .believed_position(character)
+                .map(|believed_position| believed_position - transform.translation.xy());
+            if let Some(offset) = target_offset {
                 vision.aim_direction = offset.normalize_or_zero();
                 vision.aim_distance = offset.length();
             } else {
@@ -110,8 +119,8 @@ pub(super) fn update_aim_position(
     );
 }
 
-/// Updates whether a character that targets nothing sees the watched entity and has it inside
-/// its vision cone.
+/// Updates whether a character that knows nothing sees the watched entity and has it inside its
+/// vision cone.
 pub(super) fn update_watched_entity_sight(
     spatial_query: SpatialQuery,
     mut characters: Query<
@@ -123,7 +132,7 @@ pub(super) fn update_watched_entity_sight(
             &VisionCone,
             &Watching,
         ),
-        Without<Targeting>,
+        Without<LocationHints>,
     >,
     watched_entities: Query<(&Position, Option<&Children>)>,
 ) {
@@ -147,33 +156,35 @@ pub(super) fn update_watched_entity_sight(
     );
 }
 
-/// Updates whether each character sees the target of its [`LocationHint`]. Ignores the vision
-/// cone: the target counts as seen wherever the sight ray reaches it.
+/// Updates whether each character sees the subject of each of its location hints. Ignores the
+/// vision cone: the subject counts as seen wherever the sight ray reaches it.
 pub(super) fn update_hint_sight(
     spatial_query: SpatialQuery,
-    mut location_hints: Query<(&LocationHint, &mut LocationHintSight)>,
-    characters: Query<(&SightRay, &Position, &Targeting)>,
-    targets: Query<(&Position, Option<&Children>)>,
+    mut location_hints: Query<(&LocationHintOf, &SubjectHintOf, &mut LocationHintSight)>,
+    characters: Query<(&SightRay, &Position)>,
+    subjects: Query<(&Position, Option<&Children>)>,
 ) {
     location_hints
         .par_iter_mut()
-        .for_each(|(location_hint, mut sight)| {
-            let in_sight = characters.get(location_hint.character).is_ok_and(
-                |(sight_ray, position, targeting)| {
-                    targets
-                        .get(targeting.0)
-                        .is_ok_and(|(target_position, target_children)| {
-                            sight_ray_reaches_target(
-                                &spatial_query,
-                                sight_ray,
-                                position.0,
-                                targeting.0,
-                                target_position.0,
-                                target_children,
-                            )
-                        })
-                },
-            );
+        .for_each(|(location_hint_of, subject_hint_of, mut sight)| {
+            let subject = subject_hint_of.subject;
+            let in_sight =
+                characters
+                    .get(location_hint_of.character)
+                    .is_ok_and(|(sight_ray, position)| {
+                        subjects
+                            .get(subject)
+                            .is_ok_and(|(subject_position, subject_children)| {
+                                sight_ray_reaches_target(
+                                    &spatial_query,
+                                    sight_ray,
+                                    position.0,
+                                    subject,
+                                    subject_position.0,
+                                    subject_children,
+                                )
+                            })
+                    });
             sight.set_if_neq(LocationHintSight { in_sight });
         });
 }
@@ -209,45 +220,78 @@ fn sight_ray_reaches_target(
     })
 }
 
-/// Targets the attacker on any hit, ignoring sight, or the watched entity for
-/// attacker-less damage.
-pub(super) fn on_damage_aggro(
+/// Restarts the [`RecentHit`] on the location hint about a hit's attacker, first spawning the hint
+/// if the character doesn't know the attacker. The hint is tracked from the hit on, so it loses
+/// any [`Lifespan`] at once. Damage without an attacker, such as a burn tick, notices no one, and
+/// neither does a dead character or one without a [`VisionCone`], such as the player. A dead
+/// attacker isn't noticed.
+pub(super) fn on_damage_notice_attacker(
     damage_dealt: On<DamageDealt>,
     mut commands: Commands,
-    target_query: Query<&Watching>,
+    time: Res<Time<Virtual>>,
+    characters: Query<(&Health, Option<&LocationHints>), With<VisionCone>>,
+    subject_hints: Query<&SubjectHintOf>,
+    attackers: Query<(&Health, &Transform)>,
 ) {
-    let damaged_entity = damage_dealt.entity;
+    let Some(attacker) = damage_dealt.attacker else {
+        return;
+    };
+    let Ok((health, location_hints)) = characters.get(damage_dealt.entity) else {
+        return;
+    };
+    let Ok((attacker_health, attacker_transform)) = attackers.get(attacker) else {
+        return;
+    };
+    if health.is_dead() || attacker_health.is_dead() {
+        return;
+    }
 
-    let attacker_or_watched = damage_dealt.attacker.or_else(|| {
-        target_query
-            .get(damaged_entity)
-            .ok()
-            .map(|watching| watching.0)
-    });
-
-    if let Some(target) = attacker_or_watched {
-        debug!("I've been hit: {damaged_entity}, attacking: {target}");
-        lock_onto_target(&mut commands, damaged_entity, target);
+    let known_hint = location_hints
+        .into_iter()
+        .flat_map(LocationHints::iter)
+        .find(|&location_hint| {
+            subject_hints
+                .get(location_hint)
+                .is_ok_and(|subject_hint_of| subject_hint_of.subject == attacker)
+        });
+    if let Some(location_hint) = known_hint {
+        commands
+            .entity(location_hint)
+            .insert(RecentHit::default())
+            .remove::<Lifespan>();
+    } else {
+        commands.spawn(attacker_hint(
+            damage_dealt.entity,
+            attacker,
+            attacker_transform.translation.xy(),
+            time.elapsed_secs(),
+        ));
     }
 }
 
-/// Makes `entity` target `target` and keep it without sight for [`TARGET_LOCK_SECONDS`].
-pub fn lock_onto_target(commands: &mut Commands, entity: Entity, target: Entity) {
-    commands
-        .entity(entity)
-        .insert((TargetLock, Targeting(target)));
-
-    schedule_component_removal::<TargetLock>(commands, entity, TARGET_LOCK_SECONDS);
-}
-
-/// Starts targeting the watched entity once it is noticed; see [`TargetInfo::is_noticed`].
-pub(super) fn target_noticed_watched_entity(
+/// Spawns a location hint about the watched entity once a character that knows nothing notices
+/// it; see [`TargetInfo::is_noticed`].
+pub(super) fn notice_watched_entity(
     mut commands: Commands,
-    npc_query: Query<(&TargetInfo, &Watching, Entity), Without<Targeting>>,
+    time: Res<Time<Virtual>>,
+    characters: Query<(Entity, &TargetInfo, &Watching), (With<VisionCone>, Without<LocationHints>)>,
+    watched_entities: Query<&Transform>,
 ) {
-    for (target_info, watching, entity) in &npc_query {
-        if target_info.is_noticed() {
-            commands.entity(entity).insert(Targeting(watching.0));
+    for (character, target_info, watching) in &characters {
+        if !target_info.is_noticed() {
+            continue;
         }
+        let Ok(watched_transform) = watched_entities.get(watching.0) else {
+            continue;
+        };
+        commands.spawn((
+            location_hint(
+                character,
+                watching.0,
+                watched_transform.translation.xy(),
+                time.elapsed_secs(),
+            ),
+            LocationHintSight { in_sight: true },
+        ));
     }
 }

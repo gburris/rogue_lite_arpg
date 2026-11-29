@@ -3,16 +3,18 @@ mod notice;
 
 use bevy::prelude::*;
 
-pub use self::location_hint::{KnownTargets, TargetInfo, TargetLock, Targeting};
-use self::location_hint::{LocationHint, LocationHintSight, TargetLocationHint};
+pub use self::location_hint::{KnownTargets, RecentHit, TargetInfo};
+use self::location_hint::{
+    LocationHintOf, LocationHintSight, LocationHints, SubjectHintOf, location_hint,
+};
 pub(super) use self::notice::Watching;
-#[cfg(feature = "dev_native")]
-pub use self::notice::lock_onto_target;
+#[cfg(feature = "dev_tools")]
+pub use self::notice::attacker_hint;
 pub use self::notice::{SightRay, VisionCone};
 use crate::prelude::*;
 
-/// Ordered perception phases: tracking the watched entity and each target's location hint,
-/// starting and stopping targeting, then aim.
+/// Ordered perception phases: tracking the watched entity and each location hint, noticing and
+/// forgetting, then aim.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum PerceptionSystems {
     Track,
@@ -32,10 +34,8 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(SimulationSystems::Perceive),
     );
 
-    app.add_observer(notice::on_damage_aggro)
-        .add_observer(location_hint::on_targeting_added_spawn_location_hint)
-        .add_observer(location_hint::on_targeting_removed_despawn_location_hint)
-        .add_observer(location_hint::on_location_hint_removed_stop_targeting)
+    app.add_observer(notice::on_damage_notice_attacker)
+        .add_observer(location_hint::on_defeated_forget_hints)
         .add_systems(
             Update,
             (
@@ -48,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
                     .chain()
                     .in_set(PerceptionSystems::Track),
                 (
-                    notice::target_noticed_watched_entity,
+                    notice::notice_watched_entity,
                     location_hint::forget_untracked_hints,
                 )
                     .in_set(PerceptionSystems::Notice),

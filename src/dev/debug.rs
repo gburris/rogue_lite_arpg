@@ -97,19 +97,15 @@ fn debug_vision(mut gizmos: Gizmos, query: Query<(&Transform, &Vision)>) {
     }
 }
 
-/// Draws a line from each targeting enemy toward where it believes its target is.
+/// Draws a line from each enemy with a target toward where it believes its target is.
 /// Green means a clear ray, red means the ray is blocked.
 fn debug_target_lines(
     mut gizmos: Gizmos,
     enemies: Query<(Entity, &Transform), With<Enemy>>,
     known_targets: KnownTargets,
-    transforms: Query<&Transform>,
 ) {
     for (enemy, transform) in &enemies {
-        let Some(location_hint) = known_targets.location_hint(enemy) else {
-            continue;
-        };
-        let Ok(hint_transform) = transforms.get(location_hint) else {
+        let Some(believed_position) = known_targets.believed_position(enemy) else {
             continue;
         };
         let color = if known_targets.is_in_sight(enemy) == Some(true) {
@@ -117,11 +113,7 @@ fn debug_target_lines(
         } else {
             RED
         };
-        gizmos.line_2d(
-            transform.translation.xy(),
-            hint_transform.translation.xy(),
-            color,
-        );
+        gizmos.line_2d(transform.translation.xy(), believed_position, color);
     }
 }
 

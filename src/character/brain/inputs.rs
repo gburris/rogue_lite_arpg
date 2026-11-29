@@ -177,9 +177,9 @@ impl DecisionInputs<'_, '_, '_> {
                 let reach = self.queries.actions.reach(character, key);
                 Some(reach_fraction(closest.distance, reach))
             }
-            ConsiderationInput::SecondsSinceNoticed => known_targets
-                .noticed_at(character)
-                .map(|noticed_at| self.now - noticed_at),
+            ConsiderationInput::SecondsSinceNoticed => {
+                known_targets.seconds_since_noticed(character)
+            }
             ConsiderationInput::ActionUsable(key) => Some(f32::from(self.is_action_usable(key))),
             ConsiderationInput::MovementBlocked => {
                 Some(f32::from(self.components.blocked.is_blocked()))

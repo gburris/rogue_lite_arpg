@@ -69,6 +69,21 @@ pub(super) struct LocationHintOf {
 #[relationship_target(relationship = LocationHintOf, linked_spawn)]
 pub(super) struct LocationHints(Vec<Entity>);
 
+impl LocationHints {
+    /// The location hint about `subject` among these, if the character knows it.
+    pub(super) fn hint_about(
+        &self,
+        subject: Entity,
+        subject_hints: &Query<&SubjectHintOf>,
+    ) -> Option<Entity> {
+        self.iter().find(|&location_hint| {
+            subject_hints
+                .get(location_hint)
+                .is_ok_and(|subject_hint_of| subject_hint_of.subject == subject)
+        })
+    }
+}
+
 /// Links a location hint to the entity it is about.
 #[derive(Component, Clone, Copy, Debug)]
 #[relationship(relationship_target = SubjectHints)]
@@ -191,12 +206,14 @@ pub(super) fn location_hint(
     subject: Entity,
     position: Vec2,
     now: f32,
+    sight: LocationHintSight,
 ) -> impl Bundle {
     (
         Name::new("Location hint"),
         LocationHintOf { character },
         SubjectHintOf { subject },
         NoticedAt(now),
+        sight,
         Transform::from_translation(position.extend(0.0)),
     )
 }

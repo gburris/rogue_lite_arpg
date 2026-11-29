@@ -82,8 +82,13 @@ pub(in crate::character) struct WatchedBy(Vec<Entity>);
 /// [`RecentHit`].
 pub fn attacker_hint(character: Entity, attacker: Entity, position: Vec2, now: f32) -> impl Bundle {
     (
-        location_hint(character, attacker, position, now),
-        LocationHintSight { in_sight: false },
+        location_hint(
+            character,
+            attacker,
+            position,
+            now,
+            LocationHintSight { in_sight: false },
+        ),
         RecentHit::default(),
     )
 }
@@ -247,13 +252,7 @@ pub(super) fn on_damage_notice_attacker(
     }
 
     let known_hint = location_hints
-        .into_iter()
-        .flat_map(LocationHints::iter)
-        .find(|&location_hint| {
-            subject_hints
-                .get(location_hint)
-                .is_ok_and(|subject_hint_of| subject_hint_of.subject == attacker)
-        });
+        .and_then(|location_hints| location_hints.hint_about(attacker, &subject_hints));
     if let Some(location_hint) = known_hint {
         commands
             .entity(location_hint)
@@ -284,13 +283,11 @@ pub(super) fn notice_watched_entity(
         let Ok(watched_transform) = watched_entities.get(watching.0) else {
             continue;
         };
-        commands.spawn((
-            location_hint(
-                character,
-                watching.0,
-                watched_transform.translation.xy(),
-                time.elapsed_secs(),
-            ),
+        commands.spawn(location_hint(
+            character,
+            watching.0,
+            watched_transform.translation.xy(),
+            time.elapsed_secs(),
             LocationHintSight { in_sight: true },
         ));
     }

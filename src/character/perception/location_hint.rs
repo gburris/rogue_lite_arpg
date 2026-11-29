@@ -21,7 +21,7 @@ pub struct TargetInfo {
     pub position: Vec2,
     /// Intended world velocity of the observed entity.
     pub(in crate::character) velocity: Vec2,
-    /// Whether the observed entity is within an unobstructed line of sight (based on `RayCaster`).
+    /// Whether the observed entity is within an unobstructed line of sight (based on `SightRay`).
     pub line_of_sight: bool,
     /// Whether the observed entity is within the entity’s vision cone angle.
     pub(super) in_vision_cone: bool,
@@ -200,7 +200,7 @@ pub(super) fn on_targeting_removed_despawn_location_hint(
 }
 
 /// Stops targeting a target unseen for [`TARGET_MEMORY_SECONDS`].
-pub(super) fn should_stop_targeting(
+pub(super) fn forget_unseen_targets(
     mut commands: Commands,
     time: Res<Time<Virtual>>,
     npc_query: Query<(&TargetInfo, Entity), With<Targeting>>,

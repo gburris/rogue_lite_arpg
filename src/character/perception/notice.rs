@@ -102,7 +102,7 @@ pub(super) fn update_aim_position(
 ///
 /// The ray runs between the physics positions the collision pipeline holds, so aim and colliders
 /// agree and a small hurtbox is hit at any frame rate.
-pub(super) fn is_target_in_sight(
+pub(super) fn update_target_sight(
     spatial_query: SpatialQuery,
     mut npc_query: Query<(
         &mut TargetInfo,
@@ -180,7 +180,7 @@ pub fn lock_onto_target(commands: &mut Commands, entity: Entity, target: Entity)
 }
 
 /// Starts targeting the watched entity once it is noticed; see [`TargetInfo::is_noticed`].
-pub(super) fn should_target_watched(
+pub(super) fn target_noticed_watched_entity(
     mut commands: Commands,
     npc_query: Query<(&TargetInfo, &Watching, Entity), Without<Targeting>>,
 ) {

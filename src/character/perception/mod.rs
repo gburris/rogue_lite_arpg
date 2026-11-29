@@ -42,14 +42,14 @@ pub(super) fn plugin(app: &mut App) {
             (
                 (
                     location_hint::update_target_info,
-                    notice::is_target_in_sight,
+                    notice::update_target_sight,
                     location_hint::move_location_hints,
                 )
                     .chain()
                     .in_set(PerceptionSystems::Track),
                 (
-                    notice::should_target_watched,
-                    location_hint::should_stop_targeting,
+                    notice::target_noticed_watched_entity,
+                    location_hint::forget_unseen_targets,
                 )
                     .in_set(PerceptionSystems::Notice),
                 notice::update_aim_position.in_set(PerceptionSystems::Aim),

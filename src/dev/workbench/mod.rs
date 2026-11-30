@@ -1,3 +1,5 @@
+mod focus;
+mod gizmos;
 mod layers;
 mod tags;
 mod top_bar;
@@ -5,15 +7,18 @@ mod widgets;
 
 use std::time::Duration;
 
-use avian2d::prelude::{PhysicsDebugPlugin, PhysicsGizmos};
+use avian2d::prelude::PhysicsDebugPlugin;
 use bevy::feathers::FeathersPlugins;
 use bevy::feathers::dark_theme::create_dark_theme;
 use bevy::feathers::theme::UiTheme;
 use bevy::prelude::*;
 use bevy::settings::SettingsPlugin;
-use bevy::time::common_conditions::on_timer;
+use bevy::time::common_conditions::{on_real_timer, on_timer};
+use bevy::transform::TransformSystems;
+use bevy::ui::UiSystems;
 
-use self::layers::{DebugLayer, HintGizmos, LayerSettings, SightGizmos, layer_is_shown};
+use self::gizmos::{FocusGizmos, HintGizmos, RememberedGizmos, SightGizmos};
+use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use crate::prelude::*;
 
 /// Reverse-domain name of the folder that holds the settings files, built from the GitHub
@@ -33,13 +38,9 @@ pub(super) fn plugin(app: &mut App) {
     .insert_resource(UiTheme(create_dark_theme()))
     .init_gizmo_group::<SightGizmos>()
     .init_gizmo_group::<HintGizmos>()
-    .insert_gizmo_config(
-        PhysicsGizmos::default(),
-        GizmoConfig {
-            enabled: false,
-            ..default()
-        },
-    )
+    .init_gizmo_group::<RememberedGizmos>()
+    .init_gizmo_group::<FocusGizmos>()
+    .add_systems(Startup, gizmos::style_gizmo_groups)
     .add_systems(
         Update,
         (
@@ -48,6 +49,12 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     layers::toggle_layers_by_key.run_if(any_with_component::<Workbench>),
                     layers::enable_shown_layer_gizmos,
+                    gizmos::flow_remembered_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
+                )
+                    .chain(),
+                (
+                    focus::hover_enemy_under_pointer,
+                    focus::select_enemy_on_click.run_if(any_with_component::<Workbench>),
                 )
                     .chain(),
             )
@@ -62,17 +69,32 @@ pub(super) fn plugin(app: &mut App) {
                     layers::check_shown_layer_boxes,
                 )
                     .chain(),
-                layers::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
-                layers::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                (tags::spawn_enemy_ai_labels, tags::update_enemy_ai_labels)
+                gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
+                gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                focus::draw_focus_rings,
+                (
+                    tags::trace_focused_enemy_scores,
+                    tags::spawn_enemy_tags,
+                    // On real time, so the tags keep up while game time is paused.
+                    tags::refresh_enemy_tags.run_if(on_real_timer(READOUT_REFRESH_INTERVAL)),
+                )
+                    .chain()
                     .run_if(layer_is_shown(DebugLayer::Tags)),
-                tags::cleanup_enemy_ai_labels.run_if(not(layer_is_shown(DebugLayer::Tags))),
+                tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
             )
                 .in_set(InGameSystems::HudOverlay),
         ),
+    )
+    // After the camera follows the player and before UI layout, so tags never trail the camera.
+    .add_systems(
+        PostUpdate,
+        tags::place_tags_above_enemies
+            .after(TransformSystems::Propagate)
+            .before(UiSystems::Layout)
+            .run_if(layer_is_shown(DebugLayer::Tags)),
     );
 }
 
 /// The root of the workbench's panels, whose presence means the workbench is open.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 struct Workbench;

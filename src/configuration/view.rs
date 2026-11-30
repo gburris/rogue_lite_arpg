@@ -1,7 +1,7 @@
 use bevy::camera::ScalingMode;
 use bevy::color::palettes::tailwind::BLUE_300;
 #[cfg(feature = "dev")]
-use bevy::color::palettes::{basic::RED, css::BLUE, tailwind::PURPLE_700};
+use bevy::color::palettes::tailwind::{ROSE_400, SKY_400, SLATE_500};
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bevy_firefly::prelude::{Falloff, FireflyConfig, LightCore, LightmapSize, PointLight2d};
@@ -265,11 +265,17 @@ fn draw_camera_debug_gizmos(
     let target = find_camera_target(player_position, aim);
 
     gizmos
-        .circle_2d(unconstrained_target, 5.0, RED)
+        .circle_2d(unconstrained_target, 5.0, ROSE_400.with_alpha(0.8))
         .resolution(64);
-    gizmos.circle_2d(target, 10.0, BLUE).resolution(64);
     gizmos
-        .circle_2d(player_position, CAMERA_DISTANCE_CONSTRAINT, PURPLE_700)
+        .circle_2d(target, 10.0, SKY_400.with_alpha(0.8))
+        .resolution(64);
+    gizmos
+        .circle_2d(
+            player_position,
+            CAMERA_DISTANCE_CONSTRAINT,
+            SLATE_500.with_alpha(0.4),
+        )
         .resolution(64);
 }
 

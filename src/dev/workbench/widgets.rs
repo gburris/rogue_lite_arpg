@@ -11,12 +11,9 @@ use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
 
 /// Corner radius of every workbench frame, matching the feathers controls inside them.
-const CORNER_RADIUS: f32 = 4.0;
+pub(super) const CORNER_RADIUS: f32 = 4.0;
 
 const KEY_HINT_GAP: Val = Val::Px(6.0);
-
-/// Room for four monospace digits, so a readout keeps its width while its value changes.
-const READOUT_VALUE_MIN_WIDTH: Val = Val::Px(36.0);
 
 /// A named value shown with the name dimmed and the value bright. Writing `value` updates the
 /// text; see [`readout`].
@@ -26,7 +23,7 @@ pub(super) struct Readout {
 }
 
 /// The text of a [`Readout`] that shows its value.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct ReadoutValue;
 
 /// A framed horizontal bar of controls, split into groups by `pane_header_divider`.
@@ -106,7 +103,7 @@ pub(super) fn key_hint(key: impl Into<String>) -> impl Scene {
     }
 }
 
-/// A [`Readout`] named `name`, whose value keeps a minimum width in a monospace font.
+/// A [`Readout`] named `name`, whose value is in a monospace font.
 pub(super) fn readout(name: impl Into<String>) -> impl Scene {
     bsn! {
         Readout
@@ -125,9 +122,6 @@ pub(super) fn readout(name: impl Into<String>) -> impl Scene {
             }
             PropagateOver<TextFont>
             ThemeTextColor(tokens::TEXT_MAIN)
-            Node {
-                min_width: READOUT_VALUE_MIN_WIDTH,
-            }
         ]
     }
 }

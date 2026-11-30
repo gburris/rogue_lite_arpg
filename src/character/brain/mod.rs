@@ -77,7 +77,7 @@ impl Brain {
     }
 
     /// The name of each behavior running in its slots, with the game time it started.
-    #[cfg(feature = "dev_native")]
+    #[cfg(feature = "dev")]
     pub fn running_behavior_starts(&self) -> impl Iterator<Item = (&'static str, f32)> {
         self.running_behaviors.iter().map(|&running| {
             (

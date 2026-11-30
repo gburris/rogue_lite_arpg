@@ -1,13 +1,11 @@
-use std::f32::consts::{FRAC_PI_2, TAU};
-
 use avian2d::prelude::PhysicsGizmos;
-use bevy::color::palettes::css::{GREEN, RED, YELLOW};
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::settings::{ReflectSettingsGroup, SaveSettingsDeferred, SettingsGroup};
 use bevy::ui::Checked;
 use bevy::ui_widgets::{Activate, ValueChange};
 
+use super::gizmos::{HintGizmos, RememberedGizmos, SightGizmos};
 use super::widgets::{key_hint_button, key_hint_checkbox, key_name, panel};
 use crate::prelude::*;
 
@@ -21,7 +19,7 @@ pub(super) enum DebugLayer {
 }
 
 impl DebugLayer {
-    const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Tags, Self::Physics];
+    pub(super) const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Tags, Self::Physics];
 
     /// The number key that shows or hides this layer while the workbench is open.
     fn key(self) -> KeyCode {
@@ -42,11 +40,14 @@ impl DebugLayer {
         }
     }
 
-    /// Turns this layer's gizmo groups on or off. Tags draw text, not gizmos.
-    fn enable_gizmos(self, config_store: &mut GizmoConfigStore, enabled: bool) {
+    /// Turns this layer's gizmo groups on or off. Tags are UI, not gizmos.
+    pub(super) fn enable_gizmos(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
             Self::Sight => config_store.config_mut::<SightGizmos>().0.enabled = enabled,
-            Self::Hints => config_store.config_mut::<HintGizmos>().0.enabled = enabled,
+            Self::Hints => {
+                config_store.config_mut::<HintGizmos>().0.enabled = enabled;
+                config_store.config_mut::<RememberedGizmos>().0.enabled = enabled;
+            }
             Self::Tags => {}
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
@@ -132,14 +133,6 @@ impl LayerSettings {
     }
 }
 
-/// The gizmo group of the Sight layer.
-#[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct SightGizmos;
-
-/// The gizmo group of the Hints layer.
-#[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct HintGizmos;
-
 /// A tray checkbox that shows or hides its layer.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct LayerCheckbox {
@@ -199,103 +192,6 @@ pub(super) fn check_shown_layer_boxes(
                 commands.entity(checkbox).insert(Checked);
             } else {
                 commands.entity(checkbox).remove::<Checked>();
-            }
-        }
-    }
-}
-
-/// Draws each vision cone at its real angle and range, the notice distance, and the sight ray to
-/// the feet of each hint's subject: green while in sight and red while blocked.
-pub(super) fn draw_sight(
-    mut gizmos: Gizmos<SightGizmos>,
-    characters: Query<(Entity, &Transform, &Vision, &VisionCone, &SightRay)>,
-    subjects: Query<&Transform>,
-    known_targets: KnownTargets,
-) {
-    for (character, transform, vision, vision_cone, sight_ray) in &characters {
-        let origin = transform.translation.xy();
-        let range = sight_ray.range();
-        let aim_direction = vision.aim_direction;
-        let half_angle = vision_cone.half_angle();
-        for edge_angle in [half_angle, -half_angle] {
-            let edge = Rot2::radians(edge_angle) * aim_direction * range;
-            gizmos.line_2d(origin, origin + edge, YELLOW);
-        }
-        // An arc sweeps counter-clockwise from +Y, so it starts at the clockwise edge.
-        let arc_start = Rot2::radians(aim_direction.to_angle() - half_angle - FRAC_PI_2);
-        gizmos
-            .arc_2d(
-                Isometry2d::new(origin, arc_start),
-                2.0 * half_angle,
-                range,
-                YELLOW,
-            )
-            .resolution(64);
-        gizmos
-            .circle_2d(
-                origin,
-                TargetInfo::notice_distance(),
-                YELLOW.with_alpha(0.4),
-            )
-            .resolution(64);
-        for hint in known_targets.hints(character) {
-            let Ok(subject_transform) = subjects.get(hint.subject()) else {
-                continue;
-            };
-            let color = if hint.is_in_sight() { GREEN } else { RED };
-            let subject_feet =
-                subject_transform.translation.xy() + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
-            gizmos.line_2d(origin + sight_ray.origin(), subject_feet, color);
-        }
-    }
-}
-
-/// Draws every location hint. A tracked hint is a filled circle. An untracked one is hollow, with
-/// an arc that runs down until it is forgotten and a faint line to where its subject really is.
-/// A hint kept tracked by a recent hit gets a jagged outer ring.
-pub(super) fn draw_hints(
-    mut gizmos: Gizmos<HintGizmos>,
-    characters: Query<Entity, With<VisionCone>>,
-    subjects: Query<&Transform>,
-    known_targets: KnownTargets,
-) {
-    const RADIUS: f32 = 8.0;
-    const FILL_RINGS: usize = 4;
-    const LIFESPAN_ARC_RADIUS: f32 = RADIUS + 3.0;
-    const HIT_RING_SPIKES: usize = 12;
-    const HIT_RING_INNER_RADIUS: f32 = RADIUS + 5.0;
-    const HIT_RING_OUTER_RADIUS: f32 = RADIUS + 9.0;
-    for character in &characters {
-        for hint in known_targets.hints(character) {
-            let position = hint.believed_position();
-            if let Some(lifespan) = hint.lifespan() {
-                gizmos.circle_2d(position, RADIUS, RED);
-                gizmos.arc_2d(
-                    Isometry2d::from_translation(position),
-                    TAU * lifespan.fraction_remaining(),
-                    LIFESPAN_ARC_RADIUS,
-                    RED,
-                );
-                if let Ok(subject_transform) = subjects.get(hint.subject()) {
-                    let subject_position = subject_transform.translation.xy();
-                    gizmos.line_2d(position, subject_position, RED.with_alpha(0.3));
-                }
-            } else {
-                for ring in 1..=FILL_RINGS {
-                    gizmos.circle_2d(position, RADIUS * ring as f32 / FILL_RINGS as f32, RED);
-                }
-            }
-            if hint.is_recently_hit() {
-                let spike_points = (0..=2 * HIT_RING_SPIKES).map(|point| {
-                    let angle = TAU * point as f32 / (2 * HIT_RING_SPIKES) as f32;
-                    let radius = if point % 2 == 0 {
-                        HIT_RING_OUTER_RADIUS
-                    } else {
-                        HIT_RING_INNER_RADIUS
-                    };
-                    position + Vec2::from_angle(angle) * radius
-                });
-                gizmos.linestrip_2d(spike_points, RED);
             }
         }
     }

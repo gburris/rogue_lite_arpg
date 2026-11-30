@@ -1,5 +1,5 @@
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, DiagnosticsStore, FrameTimeDiagnosticsPlugin};
-use bevy::feathers::containers::{flex_spacer, pane_header_divider};
+use bevy::feathers::containers::pane_header_divider;
 use bevy::feathers::controls::{ButtonVariant, FeathersButton};
 use bevy::feathers::display::caption;
 use bevy::feathers::rounded_corners::RoundedCorners;
@@ -21,23 +21,26 @@ use crate::prelude::*;
 /// Path prefix of the diagnostics the top bar lists after the frame rate: the brain counts.
 const AI_DIAGNOSTICS_PREFIX: &str = "game/ai/";
 
-/// Room for "Resume", so the bar keeps its width when time pauses.
-const PAUSE_BUTTON_MIN_WIDTH: Val = Val::Px(92.0);
+/// Room for "Resume" in the pause button's caption, so the bar keeps its width when time pauses.
+const PAUSE_CAPTION_MIN_WIDTH: Val = Val::Px(50.0);
+
+/// Room for the wider speed button's caption, so both speed buttons share one width.
+const SPEED_BUTTON_MIN_WIDTH: Val = Val::Px(40.0);
 
 /// The button that pauses or resumes game time.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct PauseButton;
 
 /// The name on the [`PauseButton`], which says what pressing it does.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct PauseCaption;
 
 /// The button that runs one fixed step while time is paused.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct StepButton;
 
 /// The top bar's readout of the game speed.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct SpeedReadout;
 
 /// A top bar readout of one diagnostic.
@@ -216,14 +219,17 @@ fn top_bar(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             Children [
                 @FeathersButton {
                     @caption: bsn_list! {
-                        @caption("Pause") PauseCaption -- @flex_spacer() -- @key_hint("F5")
+                        @caption("Pause")
+                        PauseCaption
+                        Node {
+                            min_width: PAUSE_CAPTION_MIN_WIDTH,
+                        }
+                        --
+                        @key_hint("F5")
                     },
                     @corners: RoundedCorners::Left,
                 }
                 PauseButton
-                Node {
-                    min_width: PAUSE_BUTTON_MIN_WIDTH,
-                }
                 on(on_pause_pressed)
                 on(on_workbench_control_clicked)
                 --
@@ -240,12 +246,18 @@ fn top_bar(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
                     @caption: bsn! { @caption("0.5x") },
                     @corners: RoundedCorners::Left,
                 }
+                Node {
+                    min_width: SPEED_BUTTON_MIN_WIDTH,
+                }
                 on(on_slower_pressed)
                 on(on_workbench_control_clicked)
                 --
                 @FeathersButton {
                     @caption: bsn! { @caption("2x") },
                     @corners: RoundedCorners::Right,
+                }
+                Node {
+                    min_width: SPEED_BUTTON_MIN_WIDTH,
                 }
                 on(on_faster_pressed)
                 on(on_workbench_control_clicked)

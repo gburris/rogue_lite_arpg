@@ -1,0 +1,196 @@
+use bevy::feathers::constants::size;
+use bevy::feathers::containers::flex_spacer;
+use bevy::feathers::display::label_dim;
+use bevy::prelude::*;
+
+use super::disclosure::{Disclosure, section};
+use super::gizmos::HINTS;
+use super::inspector::Inspector;
+use super::widgets::{TextTone, dot, mono_text, plain_text, set_text_if_changed};
+use crate::prelude::*;
+
+/// The rows of the inspector's hint list.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct HintList;
+
+/// One location hint in the inspector's hint list.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct HintRow;
+
+/// The line the hint list shows while the enemy knows of nothing.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct NoHintsLine;
+
+/// The dot that shows whether a hint is tracked.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct HintDot;
+
+/// What a text of a [`HintRow`] shows.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HintRowText {
+    Summary,
+    Status,
+}
+
+/// The hint section's status: how many hints the inspected enemy holds.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct HintCount;
+
+/// What the inspector shows of one location hint.
+#[derive(Clone, Debug)]
+struct HintLine {
+    summary: String,
+    status: String,
+    is_tracked: bool,
+}
+
+/// Refreshes the hint list, rebuilding its rows when the enemy gains or loses a hint.
+pub(super) fn show_known_hints(
+    mut commands: Commands,
+    inspected_enemy: Single<Entity, With<Inspector>>,
+    hint_list: Single<(Entity, Option<&Children>), With<HintList>>,
+    known_targets: KnownTargets,
+    subjects: Query<(Has<Player>, Option<&EnemyKind>)>,
+    children: Query<&Children>,
+    hint_rows: Query<(), With<HintRow>>,
+    no_hints_lines: Query<(), With<NoHintsLine>>,
+    mut hint_dots: Query<(&mut BackgroundColor, &mut BorderColor), With<HintDot>>,
+    mut hint_count_texts: Query<&mut Text, (With<HintCount>, Without<HintRowText>)>,
+    mut row_texts: Query<(&HintRowText, &mut Text)>,
+) {
+    let hint_lines: Vec<HintLine> = known_targets
+        .hints(*inspected_enemy)
+        .map(|hint| {
+            let subject_name = match subjects.get(hint.subject()) {
+                Ok((true, _)) => "Player".to_owned(),
+                Ok((false, Some(kind))) => kind.to_string(),
+                _ => format!("#{}", hint.subject()),
+            };
+            let status = match hint.lifespan() {
+                None if hint.is_in_sight() => "in sight".to_owned(),
+                None if hint.is_recently_hit() => "hit".to_owned(),
+                None => "tracked".to_owned(),
+                Some(lifespan) => format!("forget in {:.1} s", lifespan.remaining_secs()),
+            };
+            HintLine {
+                summary: format!("{subject_name} · {:.0} px", hint.distance()),
+                status,
+                is_tracked: hint.lifespan().is_none(),
+            }
+        })
+        .collect();
+    for mut hint_count_text in &mut hint_count_texts {
+        set_text_if_changed(&mut hint_count_text, &hint_lines.len().to_string());
+    }
+    let (hint_list, list_children) = *hint_list;
+    let list_children = list_children.map_or(&[][..], |rows| &rows[..]);
+    let rows: Vec<Entity> = list_children
+        .iter()
+        .copied()
+        .filter(|&row| hint_rows.contains(row))
+        .collect();
+    let has_no_hints_line = list_children
+        .iter()
+        .any(|&row| no_hints_lines.contains(row));
+    let is_shape_right =
+        rows.len() == hint_lines.len() && has_no_hints_line == hint_lines.is_empty();
+    if !is_shape_right {
+        commands.entity(hint_list).despawn_related::<Children>();
+        if hint_lines.is_empty() {
+            commands.spawn_scene(no_hints_line(hint_list));
+        }
+        for hint_line in &hint_lines {
+            commands.spawn_scene(hint_row(hint_list, hint_line.clone()));
+        }
+        return;
+    }
+    for (&row, hint_line) in rows.iter().zip(&hint_lines) {
+        for row_part in children.iter_descendants(row) {
+            if let Ok((mut background, mut border)) = hint_dots.get_mut(row_part) {
+                let (fill, outline) = hint_dot_colors(hint_line.is_tracked);
+                background.set_if_neq(BackgroundColor(fill));
+                border.set_if_neq(BorderColor::all(outline));
+            } else if let Ok((&row_text, mut text)) = row_texts.get_mut(row_part) {
+                let value = match row_text {
+                    HintRowText::Summary => &hint_line.summary,
+                    HintRowText::Status => &hint_line.status,
+                };
+                set_text_if_changed(&mut text, value);
+            }
+        }
+    }
+}
+
+/// The inspector's hint section: one row per location hint the enemy holds.
+pub(super) fn hint_section() -> impl Scene {
+    section(
+        "HINTS",
+        Disclosure::Expanded,
+        bsn! { HintCount },
+        bsn_list! {
+            HintList
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(3),
+            }
+        },
+    )
+}
+
+fn hint_row(list: Entity, hint_line: HintLine) -> impl Scene {
+    let (fill, outline) = hint_dot_colors(hint_line.is_tracked);
+    bsn! {
+        HintRow
+        ChildOf(list)
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(6),
+            padding: UiRect::horizontal(px(4)),
+        }
+        Children [
+            @dot()
+            HintDot
+            Node {
+                border: px(1.5),
+            }
+            BackgroundColor(fill)
+            BorderColor::all(outline)
+            --
+            @plain_text(size::SMALL_FONT)
+            ~{HintRowText::Summary}
+            Text({hint_line.summary})
+            --
+            @flex_spacer()
+            --
+            @mono_text(size::EXTRA_SMALL_FONT)
+            ~{HintRowText::Status}
+            Text({hint_line.status})
+            TextColor({TextTone::Dim.color()})
+        ]
+    }
+}
+
+fn no_hints_line(list: Entity) -> impl Scene {
+    bsn! {
+        NoHintsLine
+        ChildOf(list)
+        Node {
+            padding: UiRect::horizontal(px(4)),
+        }
+        Children [
+            @label_dim("Knows of nothing.")
+            TextFont {
+                font_size: size::SMALL_FONT,
+            }
+        ]
+    }
+}
+
+/// The fill and outline of a hint's dot: filled while tracked, hollow while remembered.
+fn hint_dot_colors(is_tracked: bool) -> (Color, Color) {
+    if is_tracked {
+        (HINTS.bright, HINTS.bright)
+    } else {
+        (Color::NONE, HINTS.base)
+    }
+}

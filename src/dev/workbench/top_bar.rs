@@ -1,4 +1,5 @@
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, DiagnosticsStore, FrameTimeDiagnosticsPlugin};
+use bevy::feathers::constants::size;
 use bevy::feathers::containers::pane_header_divider;
 use bevy::feathers::controls::{ButtonVariant, FeathersButton};
 use bevy::feathers::display::caption;
@@ -10,10 +11,11 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bevy_enhanced_input::prelude::ContextActivity;
 
 use super::Workbench;
+use super::inspector::InspectorDock;
 use super::layers::layer_tray;
 use super::widgets::{
-    Readout, key_hint, key_hint_button, on_workbench_control_clicked, readout, segmented_buttons,
-    toolbar,
+    Readout, key_hint, key_hint_button, named_button, on_workbench_control_clicked, readout,
+    segmented_buttons, set_text_if_changed, toolbar,
 };
 use crate::dev::{ControlTime, TimeStep};
 use crate::prelude::*;
@@ -67,20 +69,23 @@ pub(super) fn toggle_workbench(
     }
 }
 
-/// Frees the cursor while the workbench is open, and grabs it again once it closes.
+/// Frees the cursor while the workbench is open, and grabs it again on the frame it closes.
+/// Otherwise leaves the cursor alone, since menus free it on the frame they open, before the
+/// game pauses.
 pub(super) fn match_cursor_to_workbench(
     workbenches: Query<(), With<Workbench>>,
+    mut closed_workbenches: RemovedComponents<Workbench>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
 ) {
-    let is_open = !workbenches.is_empty();
-    let grab_mode = if is_open {
-        CursorGrabMode::None
-    } else {
-        CursorGrabMode::Locked
-    };
-    if cursor.grab_mode != grab_mode {
-        cursor.grab_mode = grab_mode;
-        cursor.visible = is_open;
+    let has_closed = closed_workbenches.read().count() > 0;
+    if !workbenches.is_empty() {
+        if cursor.grab_mode != CursorGrabMode::None {
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        }
+    } else if has_closed {
+        cursor.grab_mode = CursorGrabMode::Locked;
+        cursor.visible = false;
     }
 }
 
@@ -147,9 +152,7 @@ pub(super) fn show_time_state_on_buttons(
     }
     let pause_caption = if is_paused { "Resume" } else { "Pause" };
     for mut caption_text in &mut pause_captions {
-        if caption_text.0 != pause_caption {
-            pause_caption.clone_into(&mut caption_text.0);
-        }
+        set_text_if_changed(&mut caption_text, pause_caption);
     }
     for (step_button, is_disabled) in &step_buttons {
         if is_disabled == is_paused {
@@ -195,11 +198,26 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             padding: UiRect::all(px(8.0)),
         }
         Pickable::IGNORE
-        GlobalZIndex({i32::MAX - 50})
+        // Above the game's HUD, whose roots share global z-index 0, and below the menus.
+        ZIndex({i32::MAX - 50})
         Children [
             @top_bar(diagnostic_paths)
             --
-            @layer_tray()
+            Node {
+                width: percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::FlexStart,
+            }
+            Pickable::IGNORE
+            Children [
+                @layer_tray()
+                --
+                InspectorDock
+                Node {
+                    flex_direction: FlexDirection::Column,
+                }
+                Pickable::IGNORE
+            ]
         ]
     }
 }
@@ -242,28 +260,20 @@ fn top_bar(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             --
             @segmented_buttons()
             Children [
-                @FeathersButton {
-                    @caption: bsn! { @caption("0.5x") },
-                    @corners: RoundedCorners::Left,
-                }
+                @named_button("0.5x", RoundedCorners::Left)
                 Node {
                     min_width: SPEED_BUTTON_MIN_WIDTH,
                 }
                 on(on_slower_pressed)
-                on(on_workbench_control_clicked)
                 --
-                @FeathersButton {
-                    @caption: bsn! { @caption("2x") },
-                    @corners: RoundedCorners::Right,
-                }
+                @named_button("2x", RoundedCorners::Right)
                 Node {
                     min_width: SPEED_BUTTON_MIN_WIDTH,
                 }
                 on(on_faster_pressed)
-                on(on_workbench_control_clicked)
             ]
             --
-            @readout("speed")
+            @top_bar_readout("speed")
             SpeedReadout
             --
             @pane_header_divider()
@@ -281,9 +291,13 @@ fn diagnostic_readout(path: DiagnosticPath) -> impl Scene {
         .to_owned();
     let diagnostic_readout = DiagnosticReadout { path };
     bsn! {
-        @readout(name)
+        @top_bar_readout(name)
         template(move |_| Ok(diagnostic_readout.clone()))
     }
+}
+
+fn top_bar_readout(name: impl Into<String>) -> impl Scene {
+    readout(name, size::MEDIUM_FONT, Val::Auto)
 }
 
 fn on_pause_pressed(

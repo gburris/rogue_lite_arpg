@@ -36,13 +36,13 @@ fn spawn_enemies_at_reticle(
     }
     if keyboard_input.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
         *kind_index = (*kind_index + 1) % EnemyKind::ALL.len();
-        info!("F2 spawns {:?}", EnemyKind::ALL[*kind_index]);
+        info!("F2 spawns {}", EnemyKind::ALL[*kind_index]);
         return;
     }
     let center = aim.translation().truncate();
     let kind = EnemyKind::ALL[*kind_index];
     commands.trigger(SpawnEnemies(enemy_ring(center, kind)));
-    info!("spawned {ENEMIES_PER_SPAWN} {kind:?} at {center}");
+    info!("spawned {ENEMIES_PER_SPAWN} {kind} at {center}");
 }
 
 fn enemy_ring(center: Vec2, kind: EnemyKind) -> Vec<EnemySpawn> {

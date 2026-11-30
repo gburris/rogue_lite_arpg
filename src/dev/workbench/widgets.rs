@@ -1,11 +1,13 @@
+use std::ops::DerefMut;
+
 use bevy::app::PropagateOver;
 use bevy::feathers::constants::{fonts, size};
-use bevy::feathers::containers::{flex_spacer, pane, pane_body, pane_header};
+use bevy::feathers::containers::{flex_spacer, pane_header};
 use bevy::feathers::controls::{FeathersButton, FeathersCheckbox};
 use bevy::feathers::display::{caption, label_dim};
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::feathers::theme::ThemeTextColor;
-use bevy::feathers::tokens;
+use bevy::feathers::{palette, tokens};
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
@@ -14,6 +16,35 @@ use bevy::text::FontSourceTemplate;
 pub(super) const CORNER_RADIUS: f32 = 4.0;
 
 const KEY_HINT_GAP: Val = Val::Px(6.0);
+
+const METER_HEIGHT: Val = Val::Px(5.0);
+
+const METER_TRACK_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
+
+const DOT_SIZE: Val = Val::Px(8.0);
+
+/// The workbench's panel text that follows the game, refreshed on real time so it keeps up while
+/// game time is paused.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct PanelRefreshSystems;
+
+/// How strongly a piece of panel text stands out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TextTone {
+    Dim,
+    Main,
+    Bright,
+}
+
+impl TextTone {
+    pub(super) fn color(self) -> Color {
+        match self {
+            Self::Dim => palette::LIGHT_GRAY_2,
+            Self::Main => palette::LIGHT_GRAY_1,
+            Self::Bright => palette::WHITE,
+        }
+    }
+}
 
 /// A named value shown with the name dimmed and the value bright. Writing `value` updates the
 /// text; see [`readout`].
@@ -25,6 +56,17 @@ pub(super) struct Readout {
 /// The text of a [`Readout`] that shows its value.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct ReadoutValue;
+
+/// A bar filled to `fraction` in `color`. Writing it updates the fill; see [`meter`].
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Meter {
+    pub(super) fraction: f32,
+    pub(super) color: Color,
+}
+
+/// The filled part of a [`Meter`].
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct MeterFill;
 
 /// A framed horizontal bar of controls, split into groups by `pane_header_divider`.
 pub(super) fn toolbar() -> impl Scene {
@@ -48,17 +90,14 @@ pub(super) fn segmented_buttons() -> impl Scene {
     }
 }
 
-/// A titled panel whose body stacks `rows`.
-pub(super) fn panel(title: &'static str, rows: impl SceneList) -> impl Scene {
+/// A button with only its name.
+pub(super) fn named_button(name: &'static str, corners: RoundedCorners) -> impl Scene {
     bsn! {
-        @pane()
-        Children [
-            @pane_header()
-            Children [ @caption(title) ]
-            --
-            @pane_body()
-            Children [ {rows} ]
-        ]
+        @FeathersButton {
+            @caption: bsn! { @caption(name) },
+            @corners: corners,
+        }
+        on(on_workbench_control_clicked)
     }
 }
 
@@ -103,8 +142,9 @@ pub(super) fn key_hint(key: impl Into<String>) -> impl Scene {
     }
 }
 
-/// A [`Readout`] named `name`, whose value is in a monospace font.
-pub(super) fn readout(name: impl Into<String>) -> impl Scene {
+/// A [`Readout`] named `name`, whose value is in a monospace font. The name keeps at least
+/// `name_width`, so the values of stacked readouts line up.
+pub(super) fn readout(name: impl Into<String>, font_size: FontSize, name_width: Val) -> impl Scene {
     bsn! {
         Readout
         Node {
@@ -113,16 +153,95 @@ pub(super) fn readout(name: impl Into<String>) -> impl Scene {
         }
         Children [
             @label_dim(name)
+            TextFont {
+                font_size: font_size,
+            }
+            Node {
+                min_width: name_width,
+            }
             --
             ReadoutValue
-            Text("")
-            TextFont {
-                font: FontSourceTemplate::Handle(fonts::MONO),
-                font_size: size::MEDIUM_FONT,
-            }
+            @mono_text(font_size)
             PropagateOver<TextFont>
             ThemeTextColor(tokens::TEXT_MAIN)
         ]
+    }
+}
+
+/// A rounded [`Meter`] track, empty until its fraction is written.
+pub(super) fn meter(color: Color) -> impl Scene {
+    bsn! {
+        Meter {
+            color: color,
+        }
+        Node {
+            height: METER_HEIGHT,
+            border_radius: BorderRadius::MAX,
+            overflow: Overflow::clip(),
+        }
+        BackgroundColor(METER_TRACK_COLOR)
+        Pickable::IGNORE
+        Children [
+            MeterFill
+            Node {
+                width: percent(0),
+                height: percent(100),
+            }
+            BackgroundColor(color)
+            Pickable::IGNORE
+        ]
+    }
+}
+
+/// A small round dot, colored by the caller.
+pub(super) fn dot() -> impl Scene {
+    bsn! {
+        Node {
+            width: DOT_SIZE,
+            height: DOT_SIZE,
+            border_radius: BorderRadius::MAX,
+        }
+        Pickable::IGNORE
+    }
+}
+
+/// The workbench's monospace font at `font_size`, for values that should line up.
+pub(super) fn mono_font(font_size: FontSize) -> impl Scene {
+    bsn! {
+        TextFont {
+            font: FontSourceTemplate::Handle(fonts::MONO),
+            font_size: font_size,
+        }
+    }
+}
+
+/// Empty monospace text in the [`TextTone::Main`] color, filled in by a system.
+pub(super) fn mono_text(font_size: FontSize) -> impl Scene {
+    bsn! {
+        Text("")
+        @mono_font(font_size)
+        TextColor({TextTone::Main.color()})
+        Pickable::IGNORE
+    }
+}
+
+/// Empty text in the regular font and the [`TextTone::Main`] color, filled in by a system.
+pub(super) fn plain_text(font_size: FontSize) -> impl Scene {
+    bsn! {
+        Text("")
+        TextFont {
+            font: FontSourceTemplate::Handle(fonts::REGULAR),
+            font_size: font_size,
+        }
+        TextColor({TextTone::Main.color()})
+        Pickable::IGNORE
+    }
+}
+
+/// Sets a [`Text`] or [`TextSpan`] to `value`, marking it changed only when it differs.
+pub(super) fn set_text_if_changed<T: DerefMut<Target = String>>(text: &mut Mut<T>, value: &str) {
+    if text.as_str() != value {
+        value.clone_into(text);
     }
 }
 
@@ -152,7 +271,24 @@ pub(super) fn show_readout_values(
     for (readout, children) in &readouts {
         for child in children {
             if let Ok(mut value_text) = value_texts.get_mut(*child) {
-                value_text.0.clone_from(&readout.value);
+                set_text_if_changed(&mut value_text, &readout.value);
+            }
+        }
+    }
+}
+
+pub(super) fn show_meter_fractions(
+    meters: Query<(&Meter, &Children), Changed<Meter>>,
+    mut fills: Query<(&mut Node, &mut BackgroundColor), With<MeterFill>>,
+) {
+    for (meter, children) in &meters {
+        for child in children {
+            if let Ok((mut node, mut background)) = fills.get_mut(*child) {
+                let width = percent(meter.fraction.clamp(0.0, 1.0) * 100.0);
+                if node.width != width {
+                    node.width = width;
+                }
+                background.set_if_neq(BackgroundColor(meter.color));
             }
         }
     }

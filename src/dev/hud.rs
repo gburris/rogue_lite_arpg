@@ -1,5 +1,5 @@
-//! The diagnostics overlay F3 cycles: off, compact (the FPS overlay) and detailed (every
-//! diagnostic in the store, grouped by path prefix, with a sparkline of its recent history).
+//! The diagnostics overlay F3 toggles: every diagnostic in the store, grouped by path prefix,
+//! with a sparkline of its recent history.
 //!
 //! The overlay only reads [`DiagnosticsStore`], so a new `game/…` metric appears with no change
 //! here.
@@ -7,9 +7,9 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use bevy::dev_tools::fps_overlay::{FpsOverlayConfig, FpsOverlayPlugin, FpsOverlaySystems};
 use bevy::diagnostic::{
-    Diagnostic, DiagnosticsStore, EntityCountDiagnosticsPlugin, SystemInformationDiagnosticsPlugin,
+    Diagnostic, DiagnosticsStore, EntityCountDiagnosticsPlugin, FrameTimeDiagnosticsPlugin,
+    SystemInformationDiagnosticsPlugin,
 };
 use bevy::prelude::*;
 use bevy::time::common_conditions::on_timer;
@@ -24,27 +24,6 @@ const SPARKLINE_SAMPLES: usize = 24;
 /// Sparkline glyphs from lowest to highest. ASCII, since Bevy's default font has no block glyphs.
 const SPARKLINE_LEVELS: &[u8] = b".:-=+*#@";
 
-/// What F3 shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum HudMode {
-    Off,
-    /// The FPS text and frame-time graph.
-    #[default]
-    Compact,
-    /// Compact plus the diagnostics panel.
-    Detailed,
-}
-
-impl HudMode {
-    fn next(self) -> Self {
-        match self {
-            Self::Off => Self::Compact,
-            Self::Compact => Self::Detailed,
-            Self::Detailed => Self::Off,
-        }
-    }
-}
-
 /// The panel that lists every diagnostic.
 #[derive(Component)]
 struct DetailedHud;
@@ -55,48 +34,31 @@ struct DetailedHudText;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
-        FpsOverlayPlugin::default(),
+        FrameTimeDiagnosticsPlugin::default(),
         EntityCountDiagnosticsPlugin::default(),
         SystemInformationDiagnosticsPlugin,
-    ))
-    .configure_sets(
-        Update,
-        // The overlay only touches its own text and nodes.
-        (FpsOverlaySystems::Customize, FpsOverlaySystems::UpdateText)
-            .ambiguous_with(InGameSystems::HudOverlay)
-            .ambiguous_with(MainSystems::Shared),
-    );
+    ));
     app.add_systems(
         Update,
         (
-            // Before the overlay reads its config, so a toggle shows on the same frame.
-            cycle_hud_mode.before(FpsOverlaySystems::Customize),
-            // The overlay and the HUD overlay phase only write the text of their own entities.
+            toggle_detailed_hud,
+            // The HUD overlay phase only writes the text of its own entities.
             refresh_detailed_hud
                 .run_if(on_timer(REFRESH_INTERVAL))
-                .ambiguous_with(FpsOverlaySystems::Customize)
-                .ambiguous_with(FpsOverlaySystems::UpdateText)
                 .ambiguous_with(InGameSystems::HudOverlay),
         ),
     );
 }
 
-fn cycle_hud_mode(
+fn toggle_detailed_hud(
     mut commands: Commands,
     keyboard_input: Res<ButtonInput<KeyCode>>,
-    mut hud_mode: Local<HudMode>,
-    mut fps_overlay_config: ResMut<FpsOverlayConfig>,
     detailed_huds: Query<Entity, With<DetailedHud>>,
 ) {
     if !keyboard_input.just_pressed(KeyCode::F3) {
         return;
     }
-    *hud_mode = hud_mode.next();
-    fps_overlay_config.enabled = *hud_mode != HudMode::Off;
-    for detailed_hud in &detailed_huds {
-        commands.entity(detailed_hud).despawn();
-    }
-    if *hud_mode == HudMode::Detailed {
+    if detailed_huds.is_empty() {
         commands.spawn((
             DetailedHud,
             Node {
@@ -107,7 +69,7 @@ fn cycle_hud_mode(
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.7)),
-            GlobalZIndex(i32::MAX - 40),
+            ZIndex(i32::MAX - 40),
             Children::spawn_one((
                 DetailedHudText,
                 Text::new(""),
@@ -117,6 +79,10 @@ fn cycle_hud_mode(
                 },
             )),
         ));
+    } else {
+        for detailed_hud in &detailed_huds {
+            commands.entity(detailed_hud).despawn();
+        }
     }
 }
 

@@ -1,5 +1,9 @@
+mod behavior_board;
+mod disclosure;
 mod focus;
 mod gizmos;
+mod hint_list;
+mod inspector;
 mod layers;
 mod tags;
 mod top_bar;
@@ -13,19 +17,20 @@ use bevy::feathers::dark_theme::create_dark_theme;
 use bevy::feathers::theme::UiTheme;
 use bevy::prelude::*;
 use bevy::settings::SettingsPlugin;
-use bevy::time::common_conditions::{on_real_timer, on_timer};
+use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
 use self::gizmos::{FocusGizmos, HintGizmos, RememberedGizmos, SightGizmos};
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
 
 /// Reverse-domain name of the folder that holds the settings files, built from the GitHub
 /// repository path.
 const SETTINGS_APP_NAME: &str = "io.github.gburris.rogue_lite_arpg";
 
-const READOUT_REFRESH_INTERVAL: Duration = Duration::from_millis(100);
+const PANEL_REFRESH_INTERVAL: Duration = Duration::from_millis(100);
 
 pub(super) fn plugin(app: &mut App) {
     // Before the settings load, so the file fills it in.
@@ -41,6 +46,14 @@ pub(super) fn plugin(app: &mut App) {
     .init_gizmo_group::<RememberedGizmos>()
     .init_gizmo_group::<FocusGizmos>()
     .add_systems(Startup, gizmos::style_gizmo_groups)
+    .configure_sets(
+        Update,
+        PanelRefreshSystems
+            .in_set(InGameSystems::HudOverlay)
+            .run_if(on_real_timer(PANEL_REFRESH_INTERVAL))
+            // The workbench writes only its own panels' nodes, never the game HUD's.
+            .ambiguous_with(InGameSystems::HudOverlay),
+    )
     .add_systems(
         Update,
         (
@@ -63,24 +76,31 @@ pub(super) fn plugin(app: &mut App) {
                 top_bar::match_cursor_to_workbench,
                 top_bar::match_combat_control_to_workbench,
                 (
-                    top_bar::refresh_top_bar_readouts.run_if(on_timer(READOUT_REFRESH_INTERVAL)),
                     top_bar::show_time_state_on_buttons,
-                    widgets::show_readout_values,
                     layers::check_shown_layer_boxes,
+                    inspector::show_inspector_for_selected_enemy,
+                    inspector::trace_inspected_enemy_scores,
+                    (
+                        tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
+                        tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
+                    ),
+                    (
+                        top_bar::refresh_top_bar_readouts,
+                        inspector::show_inspected_enemy_status,
+                        behavior_board::show_behavior_scores,
+                        hint_list::show_known_hints,
+                        tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
+                        gizmos::show_awareness_on_dots,
+                        widgets::show_readout_values,
+                        widgets::show_meter_fractions,
+                    )
+                        .chain()
+                        .in_set(PanelRefreshSystems),
                 )
                     .chain(),
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
                 focus::draw_focus_rings,
-                (
-                    tags::trace_focused_enemy_scores,
-                    tags::spawn_enemy_tags,
-                    // On real time, so the tags keep up while game time is paused.
-                    tags::refresh_enemy_tags.run_if(on_real_timer(READOUT_REFRESH_INTERVAL)),
-                )
-                    .chain()
-                    .run_if(layer_is_shown(DebugLayer::Tags)),
-                tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
             )
                 .in_set(InGameSystems::HudOverlay),
         ),

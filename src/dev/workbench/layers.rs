@@ -5,8 +5,9 @@ use bevy::settings::{ReflectSettingsGroup, SaveSettingsDeferred, SettingsGroup};
 use bevy::ui::Checked;
 use bevy::ui_widgets::{Activate, ValueChange};
 
+use super::disclosure::collapsible_panel;
 use super::gizmos::{HintGizmos, RememberedGizmos, SightGizmos};
-use super::widgets::{key_hint_button, key_hint_checkbox, key_name, panel};
+use super::widgets::{key_hint_button, key_hint_checkbox, key_name};
 use crate::prelude::*;
 
 /// A group of world drawing that the workbench shows or hides as one.
@@ -208,9 +209,9 @@ pub(super) fn layer_tray() -> impl Scene {
             row_gap: px(8.0),
         }
         Children [
-            @panel("Layers", layer_checkboxes)
+            @collapsible_panel("Layers", layer_checkboxes)
             --
-            @panel("Presets", preset_buttons)
+            @collapsible_panel("Presets", preset_buttons)
         ]
     }
 }

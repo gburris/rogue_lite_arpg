@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use super::focus::EnemyFocus;
 use super::layers::DebugLayer;
+use super::widgets::dot;
 use crate::prelude::*;
 
 /// Width of every workbench gizmo line, in screen pixels.
@@ -33,8 +34,8 @@ const CIRCLE_RESOLUTION: u32 = 64;
 
 const HINT_RADIUS: f32 = 8.0;
 
-/// One gizmo color in the three strengths the workbench draws it with: `dim` for context such as
-/// outlines, `base` for ordinary marks, and `bright` for what carries the information.
+/// One workbench color in the three strengths its gizmos and panels use: `dim` for context such
+/// as outlines, `base` for ordinary marks, and `bright` for what carries the information.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct GizmoColor {
     pub(super) dim: Color,
@@ -66,6 +67,10 @@ pub(super) const IN_SIGHT: GizmoColor = GizmoColor::from_hue(0.16, 150.0);
 pub(super) const BLOCKED: GizmoColor = GizmoColor::from_hue(0.16, 25.0);
 /// The cone of a character that knows of nothing.
 pub(super) const UNAWARE: GizmoColor = GizmoColor::from_hue(0.02, 260.0);
+/// The inspector's health meter.
+pub(super) const HEALTH: GizmoColor = GizmoColor::from_hue(0.17, 25.0);
+/// A warning rather than an error, such as why a behavior sat out.
+pub(super) const WARNING: GizmoColor = GizmoColor::from_hue(0.13, 65.0);
 
 /// The gizmo group of the Sight layer.
 #[derive(GizmoConfigGroup, Default, Reflect)]
@@ -104,8 +109,42 @@ impl Awareness {
     }
 }
 
+/// Links a dot in a panel or tag to the character whose [`Awareness`] it shows.
+#[derive(Component, Clone, Copy, Debug)]
+#[relationship(relationship_target = AwarenessDots)]
+pub(super) struct AwarenessDotOf {
+    character: Entity,
+}
+
+/// The dots showing this character's [`Awareness`].
+#[derive(Component, Debug)]
+#[relationship_target(relationship = AwarenessDotOf)]
+pub(super) struct AwarenessDots(Vec<Entity>);
+
+/// A dot in the color of `character`'s [`Awareness`].
+pub(super) fn awareness_dot(character: Entity) -> impl Scene {
+    bsn! {
+        @dot()
+        ~{AwarenessDotOf { character }}
+        BackgroundColor({Awareness::Unaware.color().bright})
+    }
+}
+
+/// Colors each awareness dot with its character's [`Awareness`].
+pub(super) fn show_awareness_on_dots(
+    mut dots: Query<(&AwarenessDotOf, &mut BackgroundColor)>,
+    known_targets: KnownTargets,
+) {
+    for (dot_of, mut background) in &mut dots {
+        let color = read_awareness(dot_of.character, &known_targets)
+            .color()
+            .bright;
+        background.set_if_neq(BackgroundColor(color));
+    }
+}
+
 /// The [`Awareness`] of `character` from its location hints.
-pub(super) fn read_awareness(character: Entity, known_targets: &KnownTargets) -> Awareness {
+fn read_awareness(character: Entity, known_targets: &KnownTargets) -> Awareness {
     let mut awareness = Awareness::Unaware;
     for hint in known_targets.hints(character) {
         if hint.lifespan().is_none() {

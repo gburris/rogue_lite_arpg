@@ -8,6 +8,8 @@ mod inputs;
 use bevy::prelude::*;
 use rand::RngExt;
 
+#[cfg(feature = "dev")]
+pub use self::considerations::BehaviorScoreExplanation;
 pub(super) use self::considerations::{
     ACTION_BASELINE_IDLE, ATTACK_FINISHED, Behavior, CAST_DISTANCE_RANGE, CAST_HYSTERESIS,
     CAST_MAX_RANGE, CAST_MIN_RANGE, CHASE_CAST_RANGE, Consideration, HAS_TARGET, IN_MAINHAND_REACH,

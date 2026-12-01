@@ -32,7 +32,8 @@ const CONE_ARC_SEGMENTS: usize = 32;
 
 const CIRCLE_RESOLUTION: u32 = 64;
 
-const HINT_RADIUS: f32 = 8.0;
+/// Half the width and height of the ring at a hint, flattened to lie on the ground.
+const HINT_RING_HALF_SIZE: Vec2 = Vec2::new(12.0, 5.0);
 
 /// One workbench color in the three strengths its gizmos and panels use: `dim` for context such
 /// as outlines, `base` for ordinary marks, and `bright` for what carries the information.
@@ -56,7 +57,7 @@ impl GizmoColor {
 /// The Sight layer, and the cone of a character that has noticed something.
 pub(super) const SIGHT: GizmoColor = GizmoColor::from_hue(0.13, 80.0);
 /// The Hints layer.
-pub(super) const HINTS: GizmoColor = GizmoColor::from_hue(0.14, 310.0);
+pub(super) const HINTS: GizmoColor = GizmoColor::from_hue(0.17, 20.0);
 /// The Physics layer.
 pub(super) const PHYSICS: GizmoColor = GizmoColor::from_hue(0.06, 230.0);
 /// The selected character, in the workbench's selection hue.
@@ -257,11 +258,9 @@ pub(super) fn draw_sight(
             } else {
                 BLOCKED
             };
-            let subject_feet =
-                subject_transform.translation.xy() + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
             gizmos.line_2d(
                 origin + sight_ray.origin(),
-                subject_feet,
+                feet_position(subject_transform.translation.xy()),
                 fade(ray_color.bright, emphasis),
             );
         }
@@ -288,9 +287,10 @@ fn cone_outline(
         .chain((0..=middle).map(arc_point))
 }
 
-/// Draws every location hint. A tracked hint is a filled circle. A remembered one is a ring of
-/// slowly turning dashes that drop away as it runs down, with dashed lines from its character and
-/// to where its subject really is. A hint kept tracked by a recent hit gets a jagged outer ring.
+/// Draws every location hint as a ring on the ground at its believed feet. A tracked hint is a
+/// solid ring. A remembered one is a ring of slowly turning dashes that drop away as it runs down,
+/// with dashed lines from its character's feet and to its subject's real feet. A hint kept tracked
+/// by a recent hit gets a jagged outer ring.
 pub(super) fn draw_hints(
     mut gizmos: Gizmos<HintGizmos>,
     mut remembered_gizmos: Gizmos<RememberedGizmos>,
@@ -300,49 +300,44 @@ pub(super) fn draw_hints(
     focus: CharacterFocus,
     time: Res<Time>,
 ) {
-    const FILL_RINGS: usize = 4;
     const HIT_RING_SPIKES: usize = 12;
-    const HIT_RING_INNER_RADIUS: f32 = HINT_RADIUS + 5.0;
-    const HIT_RING_OUTER_RADIUS: f32 = HINT_RADIUS + 9.0;
+    const HIT_RING_INNER_SCALE: f32 = 1.35;
+    const HIT_RING_OUTER_SCALE: f32 = 1.7;
     for (character, transform) in &characters {
         let emphasis = focus.emphasis(character);
-        let character_position = transform.translation.xy();
+        let character_feet = feet_position(transform.translation.xy());
         for hint in known_targets.hints(character) {
-            let position = hint.believed_position();
+            let hint_feet = feet_position(hint.believed_position());
             if let Some(lifespan) = hint.lifespan() {
                 draw_remembered_hint_ring(
                     &mut gizmos,
-                    position,
+                    hint_feet,
                     lifespan.fraction_remaining(),
                     time.elapsed_secs(),
                     fade(HINTS.bright, emphasis),
                 );
-                remembered_gizmos.line_2d(character_position, position, fade(HINTS.dim, emphasis));
+                remembered_gizmos.line_2d(character_feet, hint_feet, fade(HINTS.dim, emphasis));
                 if let Ok(subject_transform) = subjects.get(hint.subject()) {
                     remembered_gizmos.line_2d(
-                        position,
-                        subject_transform.translation.xy(),
+                        hint_feet,
+                        feet_position(subject_transform.translation.xy()),
                         fade(HINTS.base, emphasis),
                     );
                 }
             } else {
-                for ring in 1..=FILL_RINGS {
-                    gizmos.circle_2d(
-                        position,
-                        HINT_RADIUS * ring as f32 / FILL_RINGS as f32,
-                        fade(HINTS.bright, emphasis),
-                    );
-                }
+                gizmos
+                    .ellipse_2d(hint_feet, HINT_RING_HALF_SIZE, fade(HINTS.bright, emphasis))
+                    .resolution(CIRCLE_RESOLUTION);
             }
             if hint.is_recently_hit() {
                 let spike_points = (0..=2 * HIT_RING_SPIKES).map(|point| {
                     let angle = TAU * point as f32 / (2 * HIT_RING_SPIKES) as f32;
-                    let radius = if point % 2 == 0 {
-                        HIT_RING_OUTER_RADIUS
+                    let scale = if point % 2 == 0 {
+                        HIT_RING_OUTER_SCALE
                     } else {
-                        HIT_RING_INNER_RADIUS
+                        HIT_RING_INNER_SCALE
                     };
-                    position + Vec2::from_angle(angle) * radius
+                    point_on_ellipse(hint_feet, HINT_RING_HALF_SIZE * scale, angle)
                 });
                 gizmos.linestrip_2d(spike_points, fade(HINTS.base, emphasis));
             }
@@ -351,7 +346,7 @@ pub(super) fn draw_hints(
 }
 
 /// A ring of dashes turning with `elapsed_seconds`, covering only `fraction_remaining` of the
-/// circle, so its last dash shrinks and the ring empties as the hint runs down.
+/// ring, so its last dash shrinks and the ring empties as the hint runs down.
 fn draw_remembered_hint_ring(
     gizmos: &mut Gizmos<HintGizmos>,
     center: Vec2,
@@ -361,6 +356,7 @@ fn draw_remembered_hint_ring(
 ) {
     const DASHES: usize = 8;
     const DASH_SHARE_OF_PERIOD: f32 = 0.6;
+    const SEGMENTS_PER_DASH: usize = 6;
     const RADIANS_PER_SECOND: f32 = 0.8;
     let dash_period = TAU / DASHES as f32;
     let remaining_angle = TAU * fraction_remaining;
@@ -371,13 +367,20 @@ fn draw_remembered_hint_ring(
         if dash_angle <= 0.0 {
             break;
         }
-        gizmos
-            .arc_2d(
-                Isometry2d::new(center, Rot2::radians(rotation + dash_start)),
-                dash_angle,
-                HINT_RADIUS,
-                color,
-            )
-            .resolution(6);
+        let dash_points = (0..=SEGMENTS_PER_DASH).map(|segment| {
+            let angle =
+                rotation + dash_start + dash_angle * segment as f32 / SEGMENTS_PER_DASH as f32;
+            point_on_ellipse(center, HINT_RING_HALF_SIZE, angle)
+        });
+        gizmos.linestrip_2d(dash_points, color);
     }
+}
+
+/// Where a character standing with its center at `center` touches the ground.
+fn feet_position(center: Vec2) -> Vec2 {
+    center + Vec2::Y * CHARACTER_FEET_POS_OFFSET
+}
+
+fn point_on_ellipse(center: Vec2, half_size: Vec2, angle: f32) -> Vec2 {
+    center + Vec2::from_angle(angle) * half_size
 }

@@ -67,7 +67,9 @@ pub(super) struct HintGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 
-/// The gizmo group of the Activity layer: the activity rings under characters with a brain.
+/// The gizmo group of the Activity layer: a ring under each character with a brain showing its
+/// activity, which is its motion, whether a committed behavior holds a slot, and how ready its
+/// actions are.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct ActivityRingGizmos;
 

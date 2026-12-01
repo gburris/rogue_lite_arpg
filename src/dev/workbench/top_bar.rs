@@ -17,7 +17,7 @@ use super::widgets::{
     Readout, key_hint, key_hint_button, named_button, on_workbench_control_clicked, readout,
     segmented_buttons, set_text_if_changed, toolbar,
 };
-use crate::dev::{ControlTime, TimeStep};
+use crate::dev::ControlTime;
 use crate::prelude::*;
 
 /// Path prefix of the diagnostics the top bar lists after the frame rate: the brain counts.
@@ -136,17 +136,16 @@ pub(super) fn refresh_top_bar_readouts(
     }
 }
 
-/// Shows on the time buttons whether time is paused, counting a running step as paused: Pause
-/// turns into a highlighted Resume, and Step is enabled only while paused.
+/// Shows on the time buttons whether dev tools pause the game, counting a running step as paused:
+/// Pause turns into a highlighted Resume, and Step is enabled only while paused.
 pub(super) fn show_time_state_on_buttons(
     mut commands: Commands,
-    virtual_time: Res<Time<Virtual>>,
-    time_step: Res<TimeStep>,
+    dev_pause_state: Res<DevPauseState>,
     mut pause_buttons: Query<&mut ButtonVariant, With<PauseButton>>,
     mut pause_captions: Query<&mut Text, With<PauseCaption>>,
     step_buttons: Query<(Entity, Has<InteractionDisabled>), With<StepButton>>,
 ) {
-    let is_paused = virtual_time.is_paused() || time_step.is_running();
+    let is_paused = *dev_pause_state != DevPauseState::Running;
     for mut variant in &mut pause_buttons {
         variant.set_if_neq(ButtonVariant::selected(is_paused));
     }
@@ -302,10 +301,10 @@ fn top_bar_readout(name: impl Into<String>) -> impl Scene {
 
 fn on_pause_pressed(
     _: On<Activate>,
-    virtual_time: Res<Time<Virtual>>,
+    dev_pause_state: Res<DevPauseState>,
     mut time_requests: MessageWriter<ControlTime>,
 ) {
-    time_requests.write(ControlTime::pause_or_resume(&virtual_time));
+    time_requests.write(ControlTime::pause_or_resume(*dev_pause_state));
 }
 
 fn on_step_pressed(_: On<Activate>, mut time_requests: MessageWriter<ControlTime>) {

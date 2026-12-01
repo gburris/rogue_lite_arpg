@@ -90,9 +90,9 @@ fn add_session_methods(methods: GameMethods) -> GameMethods {
         .method(
             "game/time",
             "{paused?, speed?}",
-            "Asks to pause, resume or rescale game time, and returns it as it is before the \
-             change, which lands next frame. Physics and fixed steps follow; menus and real-time \
-             tools don't.",
+            "Asks to pause, resume or rescale game time, and returns whether it will be paused \
+             and its speed once the change lands next frame. Physics and fixed steps follow; \
+             menus and real-time tools don't.",
             session::control_time,
         )
         .method(

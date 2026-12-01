@@ -1,7 +1,8 @@
 //! Dev keys for game time: F5 pauses or resumes, and F7 steps while paused. They change
-//! [`Time<Virtual>`], so fixed steps and physics follow, while the pause menu and real-time tools
-//! like hitch detection are unaffected.
+//! [`DevPauseState`] and the speed of [`Time<Virtual>`], so fixed steps and physics follow, while
+//! the pause menu and real-time tools like hitch detection are unaffected.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -10,13 +11,14 @@ use bevy::prelude::*;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::game_args::GameArgs;
+use crate::prelude::*;
 
 const SLOWEST_SPEED: f32 = 1.0 / 8.0;
 const FASTEST_SPEED: f32 = 8.0;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_message::<ControlTime>().init_resource::<TimeStep>();
-    // In PostUpdate, so writing `Time<Virtual>` doesn't race the Update systems that read it.
+    app.add_message::<ControlTime>();
+    // In PostUpdate, after this frame's gameplay, so a step ends once its one frame has run.
     app.add_systems(
         PostUpdate,
         (send_time_key_requests, apply_time_requests).chain(),
@@ -48,8 +50,9 @@ pub(super) fn plugin(app: &mut App) {
 pub(super) enum ControlTime {
     Pause,
     Resume,
-    /// Runs one fixed step while paused. Pausing or resuming meanwhile ends the step.
+    /// Runs one fixed timestep while dev tools pause the game and the pause menu is closed.
     Step,
+    /// Sets the speed, kept between [`SLOWEST_SPEED`] and [`FASTEST_SPEED`].
     SetSpeed {
         speed: f32,
     },
@@ -57,44 +60,33 @@ pub(super) enum ControlTime {
 
 impl ControlTime {
     /// The request that pauses running time or resumes paused time.
-    pub(super) fn pause_or_resume(virtual_time: &Time<Virtual>) -> Self {
-        if virtual_time.is_paused() {
-            Self::Resume
-        } else {
-            Self::Pause
+    pub(super) fn pause_or_resume(dev_pause_state: DevPauseState) -> Self {
+        match dev_pause_state {
+            DevPauseState::Running => Self::Pause,
+            DevPauseState::Paused | DevPauseState::Stepping => Self::Resume,
         }
     }
 
-    /// The request that multiplies the speed by `factor`, kept between [`SLOWEST_SPEED`] and
-    /// [`FASTEST_SPEED`].
+    /// The request that multiplies the speed by `factor`.
     pub(super) fn scale_speed(virtual_time: &Time<Virtual>, factor: f32) -> Self {
-        let speed = virtual_time.relative_speed() * factor;
         Self::SetSpeed {
-            speed: speed.clamp(SLOWEST_SPEED, FASTEST_SPEED),
+            speed: virtual_time.relative_speed() * factor,
         }
     }
-}
 
-/// The fixed step that a [`ControlTime::Step`] request runs while time is otherwise paused.
-#[derive(Resource, Clone, Copy, Debug, Default)]
-pub(super) struct TimeStep {
-    started_at: Option<Duration>,
-}
-
-impl TimeStep {
-    /// Whether a step is running, which unpauses time until the step ends.
-    pub(super) fn is_running(self) -> bool {
-        self.started_at.is_some()
+    /// The speed a [`ControlTime::SetSpeed`] request for `speed` sets.
+    pub(super) fn clamp_speed(speed: f32) -> f32 {
+        speed.clamp(SLOWEST_SPEED, FASTEST_SPEED)
     }
 }
 
 fn send_time_key_requests(
     keyboard_input: Res<ButtonInput<KeyCode>>,
-    virtual_time: Res<Time<Virtual>>,
+    dev_pause_state: Res<DevPauseState>,
     mut time_requests: MessageWriter<ControlTime>,
 ) {
     if keyboard_input.just_pressed(KeyCode::F5) {
-        time_requests.write(ControlTime::pause_or_resume(&virtual_time));
+        time_requests.write(ControlTime::pause_or_resume(*dev_pause_state));
     }
     if keyboard_input.just_pressed(KeyCode::F7) {
         time_requests.write(ControlTime::Step);
@@ -103,34 +95,32 @@ fn send_time_key_requests(
 
 fn apply_time_requests(
     mut time_requests: MessageReader<ControlTime>,
+    pause_state: Res<State<PauseState>>,
+    mut dev_pause_state: ResMut<DevPauseState>,
     mut virtual_time: ResMut<Time<Virtual>>,
-    fixed_time: Res<Time<Fixed>>,
-    mut time_step: ResMut<TimeStep>,
 ) {
-    if let Some(started_at) = time_step.started_at
-        && (virtual_time.is_paused() || fixed_time.elapsed() > started_at)
-    {
-        virtual_time.pause();
-        time_step.started_at = None;
+    if *dev_pause_state == DevPauseState::Stepping {
+        *dev_pause_state = DevPauseState::Paused;
     }
     for &time_request in time_requests.read() {
         match time_request {
             ControlTime::Pause => {
-                virtual_time.pause();
+                dev_pause_state.set_if_neq(DevPauseState::Paused);
                 info!("time paused");
             }
             ControlTime::Resume => {
-                virtual_time.unpause();
-                time_step.started_at = None;
+                dev_pause_state.set_if_neq(DevPauseState::Running);
                 info!("time resumed");
             }
             ControlTime::Step => {
-                if virtual_time.is_paused() {
-                    virtual_time.unpause();
-                    time_step.started_at = Some(fixed_time.elapsed());
+                if *dev_pause_state == DevPauseState::Paused
+                    && *pause_state.get() == PauseState::Running
+                {
+                    *dev_pause_state = DevPauseState::Stepping;
                 }
             }
             ControlTime::SetSpeed { speed } => {
+                let speed = ControlTime::clamp_speed(speed);
                 virtual_time.set_relative_speed(speed);
                 info!("time speed {speed}x");
             }

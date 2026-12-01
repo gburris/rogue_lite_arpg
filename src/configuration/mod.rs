@@ -16,8 +16,8 @@ pub mod prelude {
     pub use super::assets::{GameIcons, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets};
     pub use super::physics::GameCollisionLayer;
     pub use super::schedule::{
-        AppState, InGameSystems, MainSystems, PauseState, PlayingState, Restart, SimulationSystems,
-        VfxSystems,
+        AppState, DevPauseState, InGameSystems, MainSystems, PauseState, PlayingState, Restart,
+        SimulationSystems, VfxSystems,
     };
     #[cfg(feature = "dev")]
     pub use super::view::CameraGizmos;

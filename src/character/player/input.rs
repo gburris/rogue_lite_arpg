@@ -17,16 +17,12 @@ pub(super) fn plugin(app: &mut App) {
 
     // Pause Logic
     app.add_systems(
-        OnEnter(PauseState::Running),
-        set_controls(ContextActivity::<Player>::ACTIVE),
-    )
-    .add_systems(
         OnEnter(PauseState::Paused),
         set_controls(ContextActivity::<Player>::INACTIVE),
     )
     .add_systems(
-        OnEnter(PlayingState::Death),
-        set_controls(ContextActivity::<Player>::INACTIVE),
+        Update,
+        match_player_controls_to_play.in_set(InGameSystems::PlayerInput),
     );
 
     app.add_observer(on_player_aim);
@@ -113,6 +109,27 @@ fn set_controls(
     move |mut commands, player| {
         let combat_activity = ContextActivity::<CombatControl>::new(*activity);
         commands.entity(*player).insert((activity, combat_activity));
+    }
+}
+
+/// Turns the player's controls on while the player is alive and dev tools don't pause the game,
+/// and off otherwise. The pause menu stops this system, so opening it turns the controls off
+/// itself.
+fn match_player_controls_to_play(
+    mut commands: Commands,
+    playing_state: Res<State<PlayingState>>,
+    dev_pause_state: Res<DevPauseState>,
+    players: Query<(Entity, &ContextActivity<Player>)>,
+) {
+    let is_active =
+        *playing_state.get() == PlayingState::Playing && *dev_pause_state == DevPauseState::Running;
+    for (player, activity) in &players {
+        if **activity != is_active {
+            commands.entity(player).insert((
+                ContextActivity::<Player>::new(is_active),
+                ContextActivity::<CombatControl>::new(is_active),
+            ));
+        }
     }
 }
 

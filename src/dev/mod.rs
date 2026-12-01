@@ -34,7 +34,7 @@ pub(super) use self::game_args::GameArgs;
 #[cfg(feature = "dev")]
 pub(super) use self::schedule_dump::dump_schedules;
 #[cfg(feature = "dev")]
-use self::time_control::{ControlTime, TimeStep};
+use self::time_control::ControlTime;
 #[cfg(feature = "dev")]
 use crate::prelude::*;
 

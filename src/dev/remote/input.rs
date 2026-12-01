@@ -58,13 +58,13 @@ pub(super) fn set_player_input(
     }
 
     if offhand {
-        hold_action::<CombatControl, UseOffhand>(&mut player, true);
+        hold_action::<CombatControls, UseOffhand>(&mut player, true);
     } else {
-        release_action::<CombatControl, UseOffhand>(&mut player, false);
+        release_action::<CombatControls, UseOffhand>(&mut player, false);
     }
 
     if mainhand {
-        player.mock_once::<CombatControl, UseMainhand>(TriggerState::Fired, true);
+        player.mock_once::<CombatControls, UseMainhand>(TriggerState::Fired, true);
     }
 
     if let Some(aim) = aim

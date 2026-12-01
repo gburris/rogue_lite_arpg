@@ -1,11 +1,13 @@
-mod behavior_board;
-mod disclosure;
-mod focus;
+mod behavior_list;
+mod collapsible;
+mod colors;
 mod gizmos;
 mod hint_list;
 mod inspector;
 mod layers;
+mod selection;
 mod tags;
+mod toggle;
 mod top_bar;
 mod widgets;
 
@@ -21,7 +23,7 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
-use self::gizmos::{FocusGizmos, HintGizmos, RememberedGizmos, SightGizmos};
+use self::gizmos::{HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos};
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
@@ -43,8 +45,8 @@ pub(super) fn plugin(app: &mut App) {
     .insert_resource(UiTheme(create_dark_theme()))
     .init_gizmo_group::<SightGizmos>()
     .init_gizmo_group::<HintGizmos>()
-    .init_gizmo_group::<RememberedGizmos>()
-    .init_gizmo_group::<FocusGizmos>()
+    .init_gizmo_group::<UntrackedHintGizmos>()
+    .init_gizmo_group::<SelectionGizmos>()
     .add_systems(Startup, gizmos::style_gizmo_groups)
     .configure_sets(
         Update,
@@ -58,30 +60,30 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         (
             (
-                top_bar::toggle_workbench,
+                toggle::toggle_workbench,
                 (
                     layers::toggle_layers_by_key.run_if(any_with_component::<Workbench>),
                     layers::enable_shown_layer_gizmos,
-                    gizmos::flow_remembered_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
+                    gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
                 )
                     .chain(),
-                focus::select_character_on_click.run_if(any_with_component::<Workbench>),
+                selection::select_character_on_click.run_if(any_with_component::<Workbench>),
             )
                 .in_set(InGameSystems::PlayerInput),
             (
-                top_bar::match_cursor_to_workbench,
-                top_bar::match_combat_control_to_workbench,
+                toggle::match_cursor_to_workbench,
+                toggle::match_combat_controls_to_workbench,
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                focus::draw_focus_rings,
+                selection::draw_selection_rings,
             )
                 .in_set(InGameSystems::HudOverlay),
             (
                 (
-                    top_bar::show_time_state_on_buttons,
-                    layers::check_shown_layer_boxes,
-                    inspector::show_inspector_for_selected_character,
-                    inspector::trace_inspected_character_scores,
+                    top_bar::refresh_pause_buttons,
+                    layers::match_layer_checkboxes_to_settings,
+                    inspector::match_inspector_to_selection,
+                    inspector::match_score_trace_to_inspector,
                     (
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
                         tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
@@ -91,13 +93,13 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(InGameSystems::HudOverlay),
                 (
                     top_bar::refresh_top_bar_readouts,
-                    inspector::show_inspected_character_status,
-                    behavior_board::show_behavior_scores,
-                    hint_list::show_known_hints,
+                    inspector::refresh_inspector_status,
+                    behavior_list::refresh_behavior_list,
+                    hint_list::refresh_hint_list,
                     tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
-                    gizmos::show_awareness_on_dots,
-                    widgets::show_readout_values,
-                    widgets::show_meter_fractions,
+                    colors::refresh_awareness_dots,
+                    widgets::refresh_readout_texts,
+                    widgets::refresh_meter_fills,
                 )
                     .chain()
                     .in_set(PanelRefreshSystems),

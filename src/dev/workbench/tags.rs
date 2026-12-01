@@ -6,21 +6,21 @@ use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
 
-use super::focus::CharacterFocus;
-use super::gizmos::{FOCUS, awareness_dot};
+use super::colors::{BLUE, awareness_dot};
+use super::selection::Selection;
 use super::widgets::{CORNER_RADIUS, TextTone, mono_font, mono_text, set_text_if_changed};
 use crate::prelude::*;
 
 /// Height of a tag's bottom edge above its enemy's center, in world units.
-const TAG_HEIGHT: f32 = 30.0;
+const TAG_OFFSET_ABOVE_ENEMY: f32 = 30.0;
 
 const TAG_BACKGROUND_ALPHA: f32 = 0.95;
 
 /// Below the workbench's panels, so tags pass under them.
 const TAG_Z_INDEX: i32 = i32::MAX - 100;
 
-/// Above the other tags, so the focused enemy's tag is never covered.
-const FOCUSED_TAG_Z_INDEX: i32 = TAG_Z_INDEX + 1;
+/// Above the other tags, so the selected enemy's tag is never covered.
+const SELECTED_TAG_Z_INDEX: i32 = TAG_Z_INDEX + 1;
 
 /// The least room a tag keeps from the window's edges, in logical pixels.
 const TAG_WINDOW_MARGIN: f32 = 4.0;
@@ -52,7 +52,7 @@ pub(super) enum SummarySpan {
 
 /// What an enemy's action slot holds, as its tag shows it.
 #[derive(Clone, Copy, Debug)]
-enum HeldAction {
+enum SlotAction {
     Empty,
     Idle,
     Use { action_key: ActionKey },
@@ -61,8 +61,8 @@ enum HeldAction {
 /// What a tag's summary line says about its enemy.
 #[derive(Clone, Copy, Debug)]
 struct TagSummary {
-    activity: &'static str,
-    held_action: HeldAction,
+    motion_name: &'static str,
+    slot_action: SlotAction,
     is_using_action: bool,
     action_name_width: usize,
     target_distance: Option<f32>,
@@ -78,54 +78,54 @@ pub(super) fn spawn_enemy_tags(
     }
 }
 
-/// Refreshes each tag's summary, and outlines the focused enemy's tag.
+/// Refreshes each tag's summary, and outlines the selected enemy's tag.
 pub(super) fn refresh_enemy_tags(
     mut tags: Query<(Entity, &EnemyTagOf, &mut BorderColor, &mut ZIndex)>,
     enemies: Query<(&Brain, Option<&RunningMotion>)>,
     wander_progress: Query<&WanderProgress>,
     known_targets: KnownTargets,
     actions: ActionStatus,
-    focus: CharacterFocus,
+    selection: Selection,
     tag_parts: Query<&Children>,
     mut summary_spans: Query<(&SummarySpan, &mut TextSpan, &mut TextColor)>,
     mut text_buffer: Local<String>,
     mut action_name_buffer: Local<String>,
 ) {
-    let focused_character = focus.focused_character();
+    let selected_character = selection.selected_character();
     for (tag, tag_of, mut border_color, mut z_index) in &mut tags {
         let enemy = tag_of.enemy;
         let Ok((brain, running_motion)) = enemies.get(enemy) else {
             continue;
         };
-        let is_focused = focused_character == Some(enemy);
-        let border = if is_focused {
-            FOCUS.base
+        let is_selected = selected_character == Some(enemy);
+        let border = if is_selected {
+            BLUE.base
         } else {
             palette::WARM_GRAY_1
         };
         border_color.set_if_neq(BorderColor::all(border));
-        let tag_z_index = if is_focused {
-            FOCUSED_TAG_Z_INDEX
+        let tag_z_index = if is_selected {
+            SELECTED_TAG_Z_INDEX
         } else {
             TAG_Z_INDEX
         };
         z_index.set_if_neq(ZIndex(tag_z_index));
         let wander = running_motion
             .and_then(|running_motion| wander_progress.get(running_motion.get()).ok());
-        let held_action = match brain.action() {
-            None => HeldAction::Empty,
+        let slot_action = match brain.action() {
+            None => SlotAction::Empty,
             Some(action) => action
                 .key()
-                .map_or(HeldAction::Idle, |action_key| HeldAction::Use {
+                .map_or(SlotAction::Idle, |action_key| SlotAction::Use {
                     action_key,
                 }),
         };
         let summary = TagSummary {
-            activity: describe_activity(brain, wander),
-            held_action,
-            is_using_action: match held_action {
-                HeldAction::Use { action_key } => actions.is_using(enemy, action_key),
-                HeldAction::Empty | HeldAction::Idle => false,
+            motion_name: describe_motion(brain, wander),
+            slot_action,
+            is_using_action: match slot_action {
+                SlotAction::Use { action_key } => actions.is_using(enemy, action_key),
+                SlotAction::Empty | SlotAction::Idle => false,
             },
             action_name_width: measure_longest_action_name(brain, &mut action_name_buffer),
             target_distance: known_targets.target(enemy).map(|target| target.distance()),
@@ -134,7 +134,7 @@ pub(super) fn refresh_enemy_tags(
             if let Ok((&summary_span, mut text_span, mut text_color)) = summary_spans.get_mut(part)
             {
                 text_buffer.clear();
-                let tone = write_summary_part(&mut text_buffer, summary_span, summary);
+                let tone = write_summary_span(&mut text_buffer, summary_span, summary);
                 set_text_if_changed(&mut text_span, &text_buffer);
                 text_color.set_if_neq(TextColor(tone.color()));
             }
@@ -160,7 +160,7 @@ pub(super) fn place_tags_above_enemies(
     };
     for (tag_of, computed_node, mut ui_transform, mut visibility) in &mut tags {
         let anchor = enemies.get(tag_of.enemy).ok().and_then(|enemy_transform| {
-            let head = enemy_transform.translation() + Vec3::Y * TAG_HEIGHT;
+            let head = enemy_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_ENEMY;
             camera.world_to_viewport(camera_transform, head).ok()
         });
         let size = computed_node.size() * computed_node.inverse_scale_factor();
@@ -168,9 +168,9 @@ pub(super) fn place_tags_above_enemies(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let highest_top_left = viewport_size - size - TAG_WINDOW_MARGIN;
+        let max_top_left = viewport_size - size - TAG_WINDOW_MARGIN;
         let top_left = (anchor - Vec2::new(size.x / 2.0, size.y))
-            .min(highest_top_left)
+            .min(max_top_left)
             .max(Vec2::splat(TAG_WINDOW_MARGIN))
             .round();
         let translation = Val2::px(top_left.x, top_left.y);
@@ -257,23 +257,23 @@ fn summary_span(summary_span: SummarySpan) -> impl Scene {
 }
 
 /// Writes the text of `summary_span` into `text`, and returns its tone.
-fn write_summary_part(
+fn write_summary_span(
     text: &mut String,
     summary_span: SummarySpan,
     summary: TagSummary,
 ) -> TextTone {
     match summary_span {
         SummarySpan::Motion => {
-            text.push_str(summary.activity);
+            text.push_str(summary.motion_name);
             TextTone::Bright
         }
         SummarySpan::Action => {
-            let tone = match summary.held_action {
-                HeldAction::Empty | HeldAction::Idle => {
+            let tone = match summary.slot_action {
+                SlotAction::Empty | SlotAction::Idle => {
                     text.push('-');
                     TextTone::Dim
                 }
-                HeldAction::Use { action_key } => {
+                SlotAction::Use { action_key } => {
                     let _ = write!(text, "{action_key}");
                     if summary.is_using_action {
                         TextTone::Bright
@@ -320,7 +320,7 @@ fn measure_longest_action_name(brain: &Brain, name_buffer: &mut String) -> usize
 }
 
 /// One word for what the enemy is doing: its motion, with a wanderer's walk or rest.
-fn describe_activity(brain: &Brain, wander: Option<&WanderProgress>) -> &'static str {
+fn describe_motion(brain: &Brain, wander: Option<&WanderProgress>) -> &'static str {
     match brain.motion() {
         None => "Stopped",
         Some(MotionKey::Wander) => {

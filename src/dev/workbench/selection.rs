@@ -4,41 +4,43 @@ use bevy::picking::pointer::{PointerButton, PointerId, PointerInput};
 use bevy::prelude::*;
 
 use super::Workbench;
-use super::gizmos::{FOCUS, FocusGizmos};
+use super::colors::BLUE;
+use super::gizmos::{SelectionGizmos, feet_position};
+use super::toggle::is_pointer_over_workbench;
 use crate::prelude::*;
 
 /// How close a click must land to a character's center to select it, in world units.
 const SELECT_RADIUS: f32 = 24.0;
 
-/// How strongly the workbench draws a character's gizmos while another character has the focus.
-const UNFOCUSED_EMPHASIS: f32 = 0.2;
+/// How strongly the workbench draws a character's gizmos while another character is selected.
+const UNSELECTED_EMPHASIS: f32 = 0.2;
 
 /// Half the width and height of the ring under the selected character's feet.
-const FOCUS_RING_HALF_SIZE: Vec2 = Vec2::new(16.0, 7.0);
+const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(16.0, 7.0);
 
 /// Gap between the inner and outer ring under the selected character.
-const SELECTED_RING_SPACING: f32 = 3.0;
+const SELECTION_RING_SPACING: f32 = 3.0;
 
-/// Marks the character picked with a click, which keeps the focus until a click elsewhere.
+/// Marks the character picked with a click, which stays selected until a click elsewhere.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct SelectedCharacter;
 
-/// Which character the workbench focuses on: the selected one.
+/// Which character the workbench has selected, if any.
 #[derive(SystemParam)]
-pub(super) struct CharacterFocus<'w, 's> {
+pub(super) struct Selection<'w, 's> {
     selected_characters: Query<'w, 's, Entity, With<SelectedCharacter>>,
 }
 
-impl CharacterFocus<'_, '_> {
-    pub(super) fn focused_character(&self) -> Option<Entity> {
+impl Selection<'_, '_> {
+    pub(super) fn selected_character(&self) -> Option<Entity> {
         self.selected_characters.iter().next()
     }
 
-    /// How strongly to draw `character`'s gizmos: fully while it has the focus or no character
-    /// does, and faded otherwise.
+    /// How strongly to draw `character`'s gizmos: fully while it is selected or no character is,
+    /// and faded otherwise.
     pub(super) fn emphasis(&self, character: Entity) -> f32 {
-        match self.focused_character() {
-            Some(focused_character) if focused_character != character => UNFOCUSED_EMPHASIS,
+        match self.selected_character() {
+            Some(selected_character) if selected_character != character => UNSELECTED_EMPHASIS,
             _ => 1.0,
         }
     }
@@ -97,32 +99,17 @@ pub(super) fn select_character_on_click(
 }
 
 /// Draws a double ring under the selected character's feet.
-pub(super) fn draw_focus_rings(
-    mut gizmos: Gizmos<FocusGizmos>,
+pub(super) fn draw_selection_rings(
+    mut gizmos: Gizmos<SelectionGizmos>,
     selected_characters: Query<&Transform, With<SelectedCharacter>>,
 ) {
     for transform in &selected_characters {
-        let feet = transform.translation.xy() + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
-        gizmos.ellipse_2d(feet, FOCUS_RING_HALF_SIZE, FOCUS.bright);
+        let feet = feet_position(transform.translation.xy());
+        gizmos.ellipse_2d(feet, SELECTION_RING_HALF_SIZE, BLUE.bright);
         gizmos.ellipse_2d(
             feet,
-            FOCUS_RING_HALF_SIZE + SELECTED_RING_SPACING,
-            FOCUS.dim,
+            SELECTION_RING_HALF_SIZE + SELECTION_RING_SPACING,
+            BLUE.dim,
         );
     }
-}
-
-/// Whether the mouse is over one of the workbench's panels, where clicks belong to the panel.
-fn is_pointer_over_workbench(
-    hover_map: &HoverMap,
-    workbenches: &Query<(), With<Workbench>>,
-    parents: &Query<&ChildOf>,
-) -> bool {
-    hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
-        hits.keys().any(|&entity| {
-            std::iter::once(entity)
-                .chain(parents.iter_ancestors(entity))
-                .any(|ancestor| workbenches.contains(ancestor))
-        })
-    })
 }

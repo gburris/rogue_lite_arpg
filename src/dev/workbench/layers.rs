@@ -4,8 +4,8 @@ use bevy::settings::{ReflectSettingsGroup, SaveSettingsDeferred, SettingsGroup};
 use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
-use super::disclosure::collapsible_panel;
-use super::gizmos::{HintGizmos, RememberedGizmos, SightGizmos};
+use super::collapsible::collapsible_panel;
+use super::gizmos::{HintGizmos, SightGizmos, UntrackedHintGizmos};
 use super::widgets::{key_hint_checkbox, key_name};
 use crate::prelude::*;
 
@@ -41,12 +41,12 @@ impl DebugLayer {
     }
 
     /// Turns this layer's gizmo groups on or off. Tags are UI, not gizmos.
-    pub(super) fn enable_gizmos(self, config_store: &mut GizmoConfigStore, enabled: bool) {
+    pub(super) fn set_gizmos_enabled(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
             Self::Sight => config_store.config_mut::<SightGizmos>().0.enabled = enabled,
             Self::Hints => {
                 config_store.config_mut::<HintGizmos>().0.enabled = enabled;
-                config_store.config_mut::<RememberedGizmos>().0.enabled = enabled;
+                config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
             Self::Tags => {}
             Self::Physics => {
@@ -85,7 +85,7 @@ impl LayerSettings {
     }
 }
 
-/// A tray checkbox that shows or hides its layer.
+/// A Layers panel checkbox that shows or hides its layer.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct LayerCheckbox {
     layer: DebugLayer,
@@ -118,11 +118,11 @@ pub(super) fn enable_shown_layer_gizmos(
         return;
     }
     for layer in DebugLayer::ALL {
-        layer.enable_gizmos(&mut config_store, layer_settings.shows(layer));
+        layer.set_gizmos_enabled(&mut config_store, layer_settings.shows(layer));
     }
 }
 
-pub(super) fn check_shown_layer_boxes(
+pub(super) fn match_layer_checkboxes_to_settings(
     mut commands: Commands,
     layer_settings: Res<LayerSettings>,
     layer_checkboxes: Query<(Entity, &LayerCheckbox, Has<Checked>)>,
@@ -140,7 +140,7 @@ pub(super) fn check_shown_layer_boxes(
 }
 
 /// The Layers panel along the left side of the workbench.
-pub(super) fn layer_tray() -> impl Scene {
+pub(super) fn layer_panel() -> impl Scene {
     let layer_checkboxes: Vec<_> = DebugLayer::ALL.into_iter().map(layer_checkbox).collect();
     bsn! {
         Node {
@@ -158,11 +158,11 @@ fn layer_checkbox(layer: DebugLayer) -> impl Scene {
     bsn! {
         @key_hint_checkbox(layer.name(), key_name(layer.key()))
         ~{LayerCheckbox { layer }}
-        on(set_layer_shown(layer))
+        on(on_layer_checkbox_changed(layer))
     }
 }
 
-fn set_layer_shown(
+fn on_layer_checkbox_changed(
     layer: DebugLayer,
 ) -> impl Fn(On<ValueChange<bool>>, Commands, ResMut<LayerSettings>) + Clone {
     move |value_change, mut commands, mut layer_settings| {

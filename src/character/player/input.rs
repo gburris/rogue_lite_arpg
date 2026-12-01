@@ -8,7 +8,7 @@ use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_input_context::<Player>()
-        .add_input_context::<CombatControl>();
+        .add_input_context::<CombatControls>();
 
     // Use Equipment Logic
     app.add_observer(on_use_mainhand_input)
@@ -60,8 +60,8 @@ pub(super) fn player_actions() -> impl Scene {
                 {preset::axial::left_stick()}
             ]
         ]
-        CombatControl
-        Actions<CombatControl> [
+        CombatControls
+        Actions<CombatControls> [
             Action::<AimInput>::new()
             Bindings [
                 Binding::mouse_motion()
@@ -107,7 +107,7 @@ fn set_controls(
     activity: ContextActivity<Player>,
 ) -> impl Fn(Commands, Single<Entity, With<Player>>) {
     move |mut commands, player| {
-        let combat_activity = ContextActivity::<CombatControl>::new(*activity);
+        let combat_activity = ContextActivity::<CombatControls>::new(*activity);
         commands.entity(*player).insert((activity, combat_activity));
     }
 }
@@ -127,7 +127,7 @@ fn match_player_controls_to_play(
         if **activity != is_active {
             commands.entity(player).insert((
                 ContextActivity::<Player>::new(is_active),
-                ContextActivity::<CombatControl>::new(is_active),
+                ContextActivity::<CombatControls>::new(is_active),
             ));
         }
     }
@@ -135,7 +135,7 @@ fn match_player_controls_to_play(
 
 /// The input context for the player's aim and hand uses.
 #[derive(Component, Clone, Default)]
-pub struct CombatControl;
+pub struct CombatControls;
 
 #[derive(InputAction)]
 #[action_output(bool)]

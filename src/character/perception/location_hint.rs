@@ -153,13 +153,13 @@ impl<'s> KnownTargets<'_, 's> {
     }
 
     /// The target of `character`, the nearest of its location hints.
-    pub fn target(&self, character: Entity) -> Option<KnownTarget<'_, 's>> {
+    pub fn target(&self, character: Entity) -> Option<KnownHint<'_, 's>> {
         self.hints(character)
             .min_by(|first, second| first.distance().total_cmp(&second.distance()))
     }
 
     /// Every location hint `character` holds, in no particular order.
-    pub fn hints(&self, character: Entity) -> impl Iterator<Item = KnownTarget<'_, 's>> {
+    pub fn hints(&self, character: Entity) -> impl Iterator<Item = KnownHint<'_, 's>> {
         self.characters
             .get(character)
             .into_iter()
@@ -167,7 +167,7 @@ impl<'s> KnownTargets<'_, 's> {
                 let character_position = transform.translation.xy();
                 self.location_hints
                     .iter_many(location_hints.iter())
-                    .map(move |location_hint| KnownTarget {
+                    .map(move |location_hint| KnownHint {
                         known_targets: self,
                         character_position,
                         location_hint: location_hint
@@ -178,15 +178,15 @@ impl<'s> KnownTargets<'_, 's> {
 }
 
 /// One location hint of a character, as [`KnownTargets`] reads it.
-pub struct KnownTarget<'a, 's> {
+pub struct KnownHint<'a, 's> {
     known_targets: &'a KnownTargets<'a, 's>,
     character_position: Vec2,
     location_hint: LocationHintDataItem<'a, 's>,
 }
 
-impl KnownTarget<'_, '_> {
+impl KnownHint<'_, '_> {
     /// The location hint entity, which motions steer by.
-    pub fn hint(&self) -> Entity {
+    pub fn entity(&self) -> Entity {
         self.location_hint.entity
     }
 
@@ -205,9 +205,14 @@ impl KnownTarget<'_, '_> {
         self.location_hint.sight.in_sight
     }
 
+    /// Whether the hint still follows its subject, which it does until it gets a [`Lifespan`].
+    pub fn is_tracked(&self) -> bool {
+        self.location_hint.lifespan.is_none()
+    }
+
     /// The subject's speed while the hint is tracked, zero otherwise.
     pub fn speed(&self) -> f32 {
-        if self.location_hint.lifespan.is_some() {
+        if !self.is_tracked() {
             return 0.0;
         }
         let velocity = self

@@ -1,9 +1,3 @@
-//! The diagnostics overlay F3 toggles: every diagnostic in the store, grouped by path prefix,
-//! with a sparkline of its recent history.
-//!
-//! The overlay only reads [`DiagnosticsStore`], so a new `game/…` metric appears with no change
-//! here.
-
 use std::fmt::Write as _;
 use std::time::Duration;
 
@@ -24,13 +18,15 @@ const SPARKLINE_SAMPLES: usize = 24;
 /// Sparkline glyphs from lowest to highest. ASCII, since Bevy's default font has no block glyphs.
 const SPARKLINE_LEVELS: &[u8] = b".:-=+*#@";
 
-/// The panel that lists every diagnostic.
+/// The panel F3 toggles, listing every diagnostic in the store grouped by path prefix with a
+/// sparkline of its recent history. It reads only [`DiagnosticsStore`], so a new `game/…` metric
+/// appears with no change here.
 #[derive(Component)]
-struct DetailedHud;
+struct DiagnosticsPanel;
 
-/// The text inside [`DetailedHud`].
+/// The text inside [`DiagnosticsPanel`].
 #[derive(Component)]
-struct DetailedHudText;
+struct DiagnosticsPanelText;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
@@ -41,26 +37,26 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         (
-            toggle_detailed_hud,
+            toggle_diagnostics_panel,
             // The HUD overlay phase only writes the text of its own entities.
-            refresh_detailed_hud
+            refresh_diagnostics_panel
                 .run_if(on_timer(REFRESH_INTERVAL))
                 .ambiguous_with(InGameSystems::HudOverlay),
         ),
     );
 }
 
-fn toggle_detailed_hud(
+fn toggle_diagnostics_panel(
     mut commands: Commands,
     keyboard_input: Res<ButtonInput<KeyCode>>,
-    detailed_huds: Query<Entity, With<DetailedHud>>,
+    diagnostics_panels: Query<Entity, With<DiagnosticsPanel>>,
 ) {
     if !keyboard_input.just_pressed(KeyCode::F3) {
         return;
     }
-    if detailed_huds.is_empty() {
+    if diagnostics_panels.is_empty() {
         commands.spawn((
-            DetailedHud,
+            DiagnosticsPanel,
             Node {
                 position_type: PositionType::Absolute,
                 right: px(8.0),
@@ -71,7 +67,7 @@ fn toggle_detailed_hud(
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.7)),
             ZIndex(i32::MAX - 40),
             Children::spawn_one((
-                DetailedHudText,
+                DiagnosticsPanelText,
                 Text::new(""),
                 TextFont {
                     font_size: FontSize::Px(13.0),
@@ -80,15 +76,15 @@ fn toggle_detailed_hud(
             )),
         ));
     } else {
-        for detailed_hud in &detailed_huds {
-            commands.entity(detailed_hud).despawn();
+        for diagnostics_panel in &diagnostics_panels {
+            commands.entity(diagnostics_panel).despawn();
         }
     }
 }
 
-fn refresh_detailed_hud(
+fn refresh_diagnostics_panel(
     diagnostics_store: Res<DiagnosticsStore>,
-    mut hud_text: Single<&mut Text, With<DetailedHudText>>,
+    mut panel_text: Single<&mut Text, With<DiagnosticsPanelText>>,
 ) {
     let mut diagnostics: Vec<&Diagnostic> = diagnostics_store.iter().collect();
     // Paths without a group (`fps`) come first, then the groups in path order.
@@ -116,7 +112,7 @@ fn refresh_detailed_hud(
         )
         .expect("writing to a String cannot fail");
     }
-    hud_text.0 = text;
+    panel_text.0 = text;
 }
 
 /// The last [`SPARKLINE_SAMPLES`] measurements scaled between their own minimum and maximum.

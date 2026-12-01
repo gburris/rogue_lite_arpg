@@ -5,10 +5,10 @@ use bevy::feathers::display::{icon, label, label_dim};
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
-use super::behavior_board::behavior_section;
-use super::focus::SelectedCharacter;
-use super::gizmos::{HEALTH, awareness_dot};
+use super::behavior_list::behavior_section;
+use super::colors::{RED, awareness_dot};
 use super::hint_list::hint_section;
+use super::selection::SelectedCharacter;
 use super::widgets::{
     Meter, Readout, TextTone, meter, mono_font, mono_text, on_workbench_control_clicked, readout,
     set_text_if_changed,
@@ -52,7 +52,7 @@ pub(super) enum StatusLine {
 
 /// Shows the inspector for the selected character, replacing the one of a character no longer
 /// selected.
-pub(super) fn show_inspector_for_selected_character(
+pub(super) fn match_inspector_to_selection(
     mut commands: Commands,
     docks: Query<Entity, With<InspectorDock>>,
     selected_characters: Query<
@@ -88,7 +88,7 @@ pub(super) fn show_inspector_for_selected_character(
 }
 
 /// Keeps a [`ScoreTrace`] on the inspected character only, since only the inspector shows one.
-pub(super) fn trace_inspected_character_scores(
+pub(super) fn match_score_trace_to_inspector(
     mut commands: Commands,
     traced_characters: Query<Entity, (With<TracedForInspector>, Without<Inspector>)>,
     untraced_characters: Query<Entity, (With<Inspector>, Without<ScoreTrace>)>,
@@ -106,7 +106,7 @@ pub(super) fn trace_inspected_character_scores(
 }
 
 /// Refreshes the inspector's status line: health, and what each slot holds and for how long.
-pub(super) fn show_inspected_character_status(
+pub(super) fn refresh_inspector_status(
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(Entity, &Brain, &Health), With<Inspector>>,
     actions: ActionStatus,
@@ -183,7 +183,7 @@ fn inspector_panel(
     behavior_count: usize,
 ) -> impl Scene {
     let inspector_of = InspectorOf { character };
-    let entity_name = format!("#{character}");
+    let entity_id = format!("#{character}");
     bsn! {
         @pane()
         ~{inspector_of}
@@ -198,7 +198,7 @@ fn inspector_panel(
                 --
                 @label(title)
                 --
-                @label_dim(entity_name)
+                @label_dim(entity_id)
                 @mono_font(size::SMALL_FONT)
                 --
                 @flex_spacer()
@@ -222,7 +222,7 @@ fn inspector_panel(
                     column_gap: px(8),
                 }
                 Children [
-                    @meter(HEALTH.base)
+                    @meter(RED.base)
                     ~{StatusLine::Health}
                     Node {
                         flex_grow: 1.0,

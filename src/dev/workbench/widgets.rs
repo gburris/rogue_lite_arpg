@@ -91,7 +91,7 @@ pub(super) fn segmented_buttons() -> impl Scene {
 }
 
 /// A button with only its name.
-pub(super) fn named_button(name: &'static str, corners: RoundedCorners) -> impl Scene {
+pub(super) fn text_button(name: &'static str, corners: RoundedCorners) -> impl Scene {
     bsn! {
         @FeathersButton {
             @caption: bsn! { @caption(name) },
@@ -264,7 +264,7 @@ pub(super) fn on_workbench_control_clicked(
     input_focus.clear();
 }
 
-pub(super) fn show_readout_values(
+pub(super) fn refresh_readout_texts(
     readouts: Query<(&Readout, &Children), Changed<Readout>>,
     mut value_texts: Query<&mut Text, With<ReadoutValue>>,
 ) {
@@ -277,7 +277,7 @@ pub(super) fn show_readout_values(
     }
 }
 
-pub(super) fn show_meter_fractions(
+pub(super) fn refresh_meter_fills(
     meters: Query<(&Meter, &Children), Changed<Meter>>,
     mut fills: Query<(&mut Node, &mut BackgroundColor), With<MeterFill>>,
 ) {

@@ -1,7 +1,3 @@
-//! Dev keys for game time: F5 pauses or resumes, and F7 steps while paused. They change
-//! [`DevPauseState`] and the speed of [`Time<Virtual>`], so fixed steps and physics follow, while
-//! the pause menu and real-time tools like hitch detection are unaffected.
-
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
@@ -21,7 +17,7 @@ pub(super) fn plugin(app: &mut App) {
     // In PostUpdate, after this frame's gameplay, so a step ends once its one frame has run.
     app.add_systems(
         PostUpdate,
-        (send_time_key_requests, apply_time_requests).chain(),
+        (send_time_requests_from_keys, apply_time_requests).chain(),
     );
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -80,7 +76,7 @@ impl ControlTime {
     }
 }
 
-fn send_time_key_requests(
+fn send_time_requests_from_keys(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     dev_pause_state: Res<DevPauseState>,
     mut time_requests: MessageWriter<ControlTime>,

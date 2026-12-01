@@ -11,14 +11,14 @@ use super::widgets::{CORNER_RADIUS, TextTone, mono_text};
 const CHEVRON_SIZE: Val = Val::Px(12.0);
 
 /// Whether a collapsible section, row or panel shows its body. Clicking its
-/// [`disclosure_header`] toggles it.
+/// [`collapsible_header`] toggles it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Disclosure {
+pub(super) enum Expansion {
     Expanded,
     Collapsed,
 }
 
-impl Disclosure {
+impl Expansion {
     fn toggled(self) -> Self {
         match self {
             Self::Expanded => Self::Collapsed,
@@ -41,9 +41,9 @@ impl Disclosure {
     }
 }
 
-/// The chevron in a [`disclosure_header`], pointing down while its parent is expanded.
+/// The chevron in a [`collapsible_header`], pointing down while its parent is expanded.
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct DisclosureChevron;
+pub(super) struct CollapsibleChevron;
 
 /// The part of a collapsible section, row or panel that hides while it is collapsed.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -52,23 +52,23 @@ pub(super) struct CollapsibleBody;
 /// The header of a [`collapsible_panel`], which closes its bottom edge while the panel is
 /// collapsed.
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct CollapsiblePaneHeader;
+pub(super) struct CollapsiblePanelHeader;
 
 /// A titled panel, expanded at first, whose body stacks `rows` and collapses when its header is
 /// clicked.
 pub(super) fn collapsible_panel(title: &'static str, rows: impl SceneList) -> impl Scene {
     bsn! {
         @pane()
-        ~{Disclosure::Expanded}
+        ~{Expansion::Expanded}
         Children [
-            @disclosure_header()
+            @collapsible_header()
             @pane_header()
-            CollapsiblePaneHeader
+            CollapsiblePanelHeader
             Node {
                 justify_content: JustifyContent::FlexStart,
             }
             Children [
-                @disclosure_chevron(Disclosure::Expanded)
+                @collapsible_chevron(Expansion::Expanded)
                 --
                 @caption(title)
             ]
@@ -82,22 +82,22 @@ pub(super) fn collapsible_panel(title: &'static str, rows: impl SceneList) -> im
 
 /// A section inside a panel, titled `title` with `status` on the right of its header, whose body
 /// holds `contents` and collapses when its header is clicked.
-pub(super) fn section(
+pub(super) fn collapsible_section(
     title: &'static str,
-    disclosure: Disclosure,
+    expansion: Expansion,
     status: impl Scene,
     contents: impl SceneList,
 ) -> impl Scene {
     bsn! {
-        ~{disclosure}
+        ~{expansion}
         Node {
             flex_direction: FlexDirection::Column,
             row_gap: px(4),
         }
         Children [
-            @disclosure_header()
+            @collapsible_header()
             Children [
-                @disclosure_chevron(disclosure)
+                @collapsible_chevron(expansion)
                 --
                 @label_dim(title)
                 TextFont {
@@ -113,7 +113,7 @@ pub(super) fn section(
             --
             CollapsibleBody
             Node {
-                display: {disclosure.body_display()},
+                display: {expansion.body_display()},
                 flex_direction: FlexDirection::Column,
             }
             Children [ {contents} ]
@@ -121,8 +121,8 @@ pub(super) fn section(
     }
 }
 
-/// A clickable row that expands or collapses its parent, which holds a [`Disclosure`].
-pub(super) fn disclosure_header() -> impl Scene {
+/// A clickable row that expands or collapses its parent, which holds a [`Expansion`].
+pub(super) fn collapsible_header() -> impl Scene {
     bsn! {
         Node {
             align_items: AlignItems::Center,
@@ -130,59 +130,59 @@ pub(super) fn disclosure_header() -> impl Scene {
             min_height: px(18),
         }
         EntityCursor::System(SystemCursorIcon::Pointer)
-        on(on_disclosure_header_clicked)
+        on(on_collapsible_header_clicked)
     }
 }
 
-/// The chevron of a [`disclosure_header`], turned to match `disclosure`.
-pub(super) fn disclosure_chevron(disclosure: Disclosure) -> impl Scene {
+/// The chevron of a [`collapsible_header`], turned to match `expansion`.
+pub(super) fn collapsible_chevron(expansion: Expansion) -> impl Scene {
     bsn! {
         @icon(icons::CHEVRON_RIGHT)
-        DisclosureChevron
+        CollapsibleChevron
         Node {
             width: CHEVRON_SIZE,
             height: CHEVRON_SIZE,
         }
         UiTransform {
-            rotation: {disclosure.chevron_rotation()},
+            rotation: {expansion.chevron_rotation()},
         }
         Pickable::IGNORE
     }
 }
 
-fn on_disclosure_header_clicked(
+fn on_collapsible_header_clicked(
     mut click: On<PointerClick>,
     parents: Query<&ChildOf>,
     children: Query<&Children>,
-    mut disclosures: Query<&mut Disclosure>,
-    mut bodies: Query<&mut Node, (With<CollapsibleBody>, Without<CollapsiblePaneHeader>)>,
-    mut pane_headers: Query<&mut Node, With<CollapsiblePaneHeader>>,
-    mut chevrons: Query<&mut UiTransform, With<DisclosureChevron>>,
+    mut expansions: Query<&mut Expansion>,
+    mut bodies: Query<&mut Node, (With<CollapsibleBody>, Without<CollapsiblePanelHeader>)>,
+    mut pane_headers: Query<&mut Node, With<CollapsiblePanelHeader>>,
+    mut chevrons: Query<&mut UiTransform, With<CollapsibleChevron>>,
 ) {
     click.propagate(false);
     let header = click.entity;
     let Ok(container) = parents.get(header).map(ChildOf::parent) else {
         return;
     };
-    let Ok(mut disclosure) = disclosures.get_mut(container) else {
+    let Ok(mut expansion) = expansions.get_mut(container) else {
         return;
     };
-    *disclosure = disclosure.toggled();
-    let disclosure = *disclosure;
+    *expansion = expansion.toggled();
+    let expansion = *expansion;
     for &part in children.get(container).into_iter().flatten() {
         if let Ok(mut body) = bodies.get_mut(part) {
-            body.display = disclosure.body_display();
+            body.display = expansion.body_display();
         }
     }
     for &part in children.get(header).into_iter().flatten() {
         if let Ok(mut chevron) = chevrons.get_mut(part) {
-            chevron.rotation = disclosure.chevron_rotation();
+            chevron.rotation = expansion.chevron_rotation();
         }
     }
     if let Ok(mut header_node) = pane_headers.get_mut(header) {
-        let (corners, bottom_border) = match disclosure {
-            Disclosure::Expanded => (RoundedCorners::Top, px(0)),
-            Disclosure::Collapsed => (RoundedCorners::All, px(1)),
+        let (corners, bottom_border) = match expansion {
+            Expansion::Expanded => (RoundedCorners::Top, px(0)),
+            Expansion::Collapsed => (RoundedCorners::All, px(1)),
         };
         header_node.border_radius = corners.to_border_radius(CORNER_RADIUS);
         header_node.border.bottom = bottom_border;

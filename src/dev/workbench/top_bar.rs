@@ -7,15 +7,10 @@ use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-use bevy_enhanced_input::prelude::ContextActivity;
 
-use super::Workbench;
-use super::inspector::InspectorDock;
-use super::layers::layer_tray;
 use super::widgets::{
-    Readout, key_hint, key_hint_button, named_button, on_workbench_control_clicked, readout,
-    segmented_buttons, set_text_if_changed, toolbar,
+    Readout, key_hint, key_hint_button, on_workbench_control_clicked, readout, segmented_buttons,
+    set_text_if_changed, text_button, toolbar,
 };
 use crate::dev::ControlTime;
 use crate::prelude::*;
@@ -51,66 +46,6 @@ pub(super) struct DiagnosticReadout {
     path: DiagnosticPath,
 }
 
-pub(super) fn toggle_workbench(
-    mut commands: Commands,
-    keyboard_input: Res<ButtonInput<KeyCode>>,
-    diagnostics_store: Res<DiagnosticsStore>,
-    workbenches: Query<Entity, With<Workbench>>,
-) {
-    if !keyboard_input.just_pressed(KeyCode::Backquote) {
-        return;
-    }
-    if workbenches.is_empty() {
-        commands.spawn_scene(workbench(listed_diagnostic_paths(&diagnostics_store)));
-    } else {
-        for workbench in &workbenches {
-            commands.entity(workbench).despawn();
-        }
-    }
-}
-
-/// Frees the cursor while the workbench is open, and grabs it again on the frame it closes.
-/// Otherwise leaves the cursor alone, since menus free it on the frame they open, before the
-/// game pauses.
-pub(super) fn match_cursor_to_workbench(
-    workbenches: Query<(), With<Workbench>>,
-    mut closed_workbenches: RemovedComponents<Workbench>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-) {
-    let has_closed = closed_workbenches.read().count() > 0;
-    if !workbenches.is_empty() {
-        if cursor.grab_mode != CursorGrabMode::None {
-            cursor.grab_mode = CursorGrabMode::None;
-            cursor.visible = true;
-        }
-    } else if has_closed {
-        cursor.grab_mode = CursorGrabMode::Locked;
-        cursor.visible = false;
-    }
-}
-
-/// Keeps the player's [`CombatControl`] off while the workbench is open, and otherwise as active
-/// as the rest of the player's controls.
-pub(super) fn match_combat_control_to_workbench(
-    mut commands: Commands,
-    workbenches: Query<(), With<Workbench>>,
-    players: Query<(
-        Entity,
-        &ContextActivity<Player>,
-        &ContextActivity<CombatControl>,
-    )>,
-) {
-    let is_open = !workbenches.is_empty();
-    for (player, player_activity, combat_activity) in &players {
-        let is_combat_active = **player_activity && !is_open;
-        if **combat_activity != is_combat_active {
-            commands
-                .entity(player)
-                .insert(ContextActivity::<CombatControl>::new(is_combat_active));
-        }
-    }
-}
-
 pub(super) fn refresh_top_bar_readouts(
     virtual_time: Res<Time<Virtual>>,
     diagnostics_store: Res<DiagnosticsStore>,
@@ -138,7 +73,7 @@ pub(super) fn refresh_top_bar_readouts(
 
 /// Shows on the time buttons whether dev tools pause the game, counting a running step as paused:
 /// Pause turns into a highlighted Resume, and Step is enabled only while paused.
-pub(super) fn show_time_state_on_buttons(
+pub(super) fn refresh_pause_buttons(
     mut commands: Commands,
     dev_pause_state: Res<DevPauseState>,
     mut pause_buttons: Query<&mut ButtonVariant, With<PauseButton>>,
@@ -165,7 +100,9 @@ pub(super) fn show_time_state_on_buttons(
 }
 
 /// The frame rate, then the brain counts in path order.
-fn listed_diagnostic_paths(diagnostics_store: &DiagnosticsStore) -> Vec<DiagnosticPath> {
+pub(super) fn collect_top_bar_diagnostic_paths(
+    diagnostics_store: &DiagnosticsStore,
+) -> Vec<DiagnosticPath> {
     let mut ai_paths: Vec<DiagnosticPath> = diagnostics_store
         .iter()
         .map(|diagnostic| diagnostic.path().clone())
@@ -183,45 +120,7 @@ fn listed_diagnostic_paths(diagnostics_store: &DiagnosticsStore) -> Vec<Diagnost
     paths
 }
 
-fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
-    bsn! {
-        Workbench
-        DespawnOnExit::<AppState>(AppState::Playing)
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100.0),
-            height: percent(100.0),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::FlexStart,
-            row_gap: px(8.0),
-            padding: UiRect::all(px(8.0)),
-        }
-        Pickable::IGNORE
-        // Above the game's HUD, whose roots share global z-index 0, and below the menus.
-        ZIndex({i32::MAX - 50})
-        Children [
-            @top_bar(diagnostic_paths)
-            --
-            Node {
-                width: percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::FlexStart,
-            }
-            Pickable::IGNORE
-            Children [
-                @layer_tray()
-                --
-                InspectorDock
-                Node {
-                    flex_direction: FlexDirection::Column,
-                }
-                Pickable::IGNORE
-            ]
-        ]
-    }
-}
-
-fn top_bar(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
+pub(super) fn top_bar(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
     let diagnostic_readouts: Vec<_> = diagnostic_paths
         .into_iter()
         .map(diagnostic_readout)
@@ -259,13 +158,13 @@ fn top_bar(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             --
             @segmented_buttons()
             Children [
-                @named_button("0.5x", RoundedCorners::Left)
+                @text_button("0.5x", RoundedCorners::Left)
                 Node {
                     min_width: SPEED_BUTTON_MIN_WIDTH,
                 }
                 on(on_slower_pressed)
                 --
-                @named_button("2x", RoundedCorners::Right)
+                @text_button("2x", RoundedCorners::Right)
                 Node {
                     min_width: SPEED_BUTTON_MIN_WIDTH,
                 }

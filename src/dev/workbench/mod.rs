@@ -71,6 +71,12 @@ pub(super) fn plugin(app: &mut App) {
             (
                 top_bar::match_cursor_to_workbench,
                 top_bar::match_combat_control_to_workbench,
+                gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
+                gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                focus::draw_focus_rings,
+            )
+                .in_set(InGameSystems::HudOverlay),
+            (
                 (
                     top_bar::show_time_state_on_buttons,
                     layers::check_shown_layer_boxes,
@@ -80,25 +86,23 @@ pub(super) fn plugin(app: &mut App) {
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
                         tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
                     ),
-                    (
-                        top_bar::refresh_top_bar_readouts,
-                        inspector::show_inspected_character_status,
-                        behavior_board::show_behavior_scores,
-                        hint_list::show_known_hints,
-                        tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
-                        gizmos::show_awareness_on_dots,
-                        widgets::show_readout_values,
-                        widgets::show_meter_fractions,
-                    )
-                        .chain()
-                        .in_set(PanelRefreshSystems),
                 )
-                    .chain(),
-                gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
-                gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                focus::draw_focus_rings,
+                    .chain()
+                    .in_set(InGameSystems::HudOverlay),
+                (
+                    top_bar::refresh_top_bar_readouts,
+                    inspector::show_inspected_character_status,
+                    behavior_board::show_behavior_scores,
+                    hint_list::show_known_hints,
+                    tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
+                    gizmos::show_awareness_on_dots,
+                    widgets::show_readout_values,
+                    widgets::show_meter_fractions,
+                )
+                    .chain()
+                    .in_set(PanelRefreshSystems),
             )
-                .in_set(InGameSystems::HudOverlay),
+                .chain(),
         ),
     )
     // After the camera follows the player and before UI layout, so tags never trail the camera.

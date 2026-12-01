@@ -33,6 +33,11 @@ impl VisionCone {
         Self { half_angle: 0.0 }
     }
 
+    #[cfg(feature = "dev")]
+    pub fn half_angle(self) -> f32 {
+        self.half_angle
+    }
+
     fn contains_direction(self, aim_direction: Vec2, direction: Vec2) -> bool {
         direction.dot(aim_direction) > self.half_angle.cos()
     }
@@ -65,6 +70,12 @@ impl SightRay {
     #[cfg(feature = "dev_tools")]
     pub fn range(&self) -> f32 {
         self.range
+    }
+
+    /// Where the ray starts, relative to the character.
+    #[cfg(feature = "dev")]
+    pub fn origin(&self) -> Vec2 {
+        self.origin
     }
 }
 
@@ -111,8 +122,8 @@ pub(super) fn update_aim_position(
     characters.par_iter_mut().for_each(
         |(character, mut vision, transform, target_info, facing_direction)| {
             let target_offset = known_targets
-                .believed_position(character)
-                .map(|believed_position| believed_position - transform.translation.xy());
+                .target(character)
+                .map(|target| target.believed_position() - transform.translation.xy());
             if let Some(offset) = target_offset {
                 vision.aim_direction = offset.normalize_or_zero();
                 vision.aim_distance = offset.length();

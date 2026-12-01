@@ -48,6 +48,13 @@ impl TargetInfo {
         self.in_vision_cone
     }
 
+    /// Distance within which a character notices outside its vision cone; see
+    /// [`Self::is_noticed`].
+    #[cfg(feature = "dev")]
+    pub fn notice_distance() -> f32 {
+        NOTICE_DISTANCE
+    }
+
     /// Whether the observed entity is in line of sight and either inside the vision cone or
     /// within [`NOTICE_DISTANCE`].
     pub(super) fn is_noticed(&self) -> bool {
@@ -126,11 +133,11 @@ struct LocationHintData {
     subject_hint_of: &'static SubjectHintOf,
     noticed_at: &'static NoticedAt,
     sight: &'static LocationHintSight,
-    is_untracked: Has<Lifespan>,
+    lifespan: Option<&'static Lifespan>,
+    is_recently_hit: Has<RecentHit>,
 }
 
-/// What each character knows about its target, the nearest of its location hints. Each read is
-/// `None` (or `false`) while the character knows nothing.
+/// What each character knows through its location hints.
 #[derive(SystemParam)]
 pub struct KnownTargets<'w, 's> {
     characters: Query<'w, 's, (&'static Transform, &'static LocationHints)>,
@@ -145,59 +152,97 @@ impl<'s> KnownTargets<'_, 's> {
         self.characters.contains(character)
     }
 
-    /// The location hint for `character`'s target.
-    pub fn target_hint(&self, character: Entity) -> Option<Entity> {
-        let (_, location_hint) = self.nearest_hint(character)?;
-        Some(location_hint.entity)
+    /// The target of `character`, the nearest of its location hints.
+    pub fn target(&self, character: Entity) -> Option<KnownHint<'_, 's>> {
+        self.hints(character)
+            .min_by(|first, second| first.distance().total_cmp(&second.distance()))
     }
 
-    /// Where `character` believes its target is.
-    pub fn believed_position(&self, character: Entity) -> Option<Vec2> {
-        let (_, location_hint) = self.nearest_hint(character)?;
-        Some(location_hint.transform.translation.xy())
+    /// Every location hint `character` holds, in no particular order.
+    pub fn hints(&self, character: Entity) -> impl Iterator<Item = KnownHint<'_, 's>> {
+        self.characters
+            .get(character)
+            .into_iter()
+            .flat_map(move |(transform, location_hints)| {
+                let character_position = transform.translation.xy();
+                self.location_hints
+                    .iter_many(location_hints.iter())
+                    .map(move |location_hint| KnownHint {
+                        known_targets: self,
+                        character_position,
+                        location_hint: location_hint
+                            .expect("location hint spawned without its facts"),
+                    })
+            })
+    }
+}
+
+/// One location hint of a character, as [`KnownTargets`] reads it.
+pub struct KnownHint<'a, 's> {
+    known_targets: &'a KnownTargets<'a, 's>,
+    character_position: Vec2,
+    location_hint: LocationHintDataItem<'a, 's>,
+}
+
+impl KnownHint<'_, '_> {
+    /// The location hint entity, which motions steer by.
+    pub fn entity(&self) -> Entity {
+        self.location_hint.entity
     }
 
-    /// Whether `character` sees its target.
-    pub fn is_in_sight(&self, character: Entity) -> Option<bool> {
-        let (_, location_hint) = self.nearest_hint(character)?;
-        Some(location_hint.sight.in_sight)
+    /// Where the character believes the hint's subject is.
+    pub fn believed_position(&self) -> Vec2 {
+        self.location_hint.transform.translation.xy()
     }
 
-    /// How far `character` is from where it believes its target is.
-    pub fn distance(&self, character: Entity) -> Option<f32> {
-        let (position, location_hint) = self.nearest_hint(character)?;
-        Some(position.distance(location_hint.transform.translation.xy()))
+    /// How far the character is from where it believes the subject is.
+    pub fn distance(&self) -> f32 {
+        self.character_position.distance(self.believed_position())
     }
 
-    /// The speed of `character`'s target while its hint is tracked, zero otherwise.
-    pub fn speed(&self, character: Entity) -> Option<f32> {
-        let (_, location_hint) = self.nearest_hint(character)?;
-        if location_hint.is_untracked {
-            return Some(0.0);
+    /// Whether the character sees the subject.
+    pub fn is_in_sight(&self) -> bool {
+        self.location_hint.sight.in_sight
+    }
+
+    /// Whether the hint still follows its subject, which it does until it gets a [`Lifespan`].
+    pub fn is_tracked(&self) -> bool {
+        self.location_hint.lifespan.is_none()
+    }
+
+    /// The subject's speed while the hint is tracked, zero otherwise.
+    pub fn speed(&self) -> f32 {
+        if !self.is_tracked() {
+            return 0.0;
         }
-        let velocity = self.velocities.get(location_hint.subject_hint_of.subject);
-        Some(velocity.map_or(0.0, |velocity| velocity.length()))
+        let velocity = self
+            .known_targets
+            .velocities
+            .get(self.location_hint.subject_hint_of.subject);
+        velocity.map_or(0.0, |velocity| velocity.length())
     }
 
-    /// Seconds since `character` noticed its target.
-    pub fn seconds_since_noticed(&self, character: Entity) -> Option<f32> {
-        let (_, location_hint) = self.nearest_hint(character)?;
-        Some(self.time.elapsed_secs() - **location_hint.noticed_at)
+    /// Seconds since the character noticed the subject.
+    pub fn seconds_since_noticed(&self) -> f32 {
+        self.known_targets.time.elapsed_secs() - **self.location_hint.noticed_at
     }
 
-    /// The character's position and its nearest location hint, which is its target.
-    fn nearest_hint(&self, character: Entity) -> Option<(Vec2, LocationHintDataItem<'_, 's>)> {
-        let (transform, location_hints) = self.characters.get(character).ok()?;
-        let position = transform.translation.xy();
-        let distance_to = |location_hint: &LocationHintDataItem| {
-            position.distance_squared(location_hint.transform.translation.xy())
-        };
-        let nearest = self
-            .location_hints
-            .iter_many(location_hints.iter())
-            .map(|location_hint| location_hint.expect("location hint spawned without its facts"))
-            .min_by(|first, second| distance_to(first).total_cmp(&distance_to(second)))?;
-        Some((position, nearest))
+    /// The entity the hint is about.
+    #[cfg(feature = "dev")]
+    pub fn subject(&self) -> Entity {
+        self.location_hint.subject_hint_of.subject
+    }
+
+    /// The countdown to forgetting the subject, present while the hint is untracked.
+    #[cfg(feature = "dev")]
+    pub fn lifespan(&self) -> Option<&Lifespan> {
+        self.location_hint.lifespan
+    }
+
+    /// Whether a [`RecentHit`] keeps the hint tracked.
+    #[cfg(feature = "dev")]
+    pub fn is_recently_hit(&self) -> bool {
+        self.location_hint.is_recently_hit
     }
 }
 

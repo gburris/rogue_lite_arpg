@@ -53,18 +53,18 @@ pub(super) fn set_player_input(
     let mut player = commands.entity(player);
 
     match movement.and_then(Vec2::try_normalize) {
-        Some(direction) => hold_action::<PlayerMovement>(&mut player, direction),
-        None => release_action::<PlayerMovement>(&mut player, Vec2::ZERO),
+        Some(direction) => hold_action::<Player, PlayerMovement>(&mut player, direction),
+        None => release_action::<Player, PlayerMovement>(&mut player, Vec2::ZERO),
     }
 
     if offhand {
-        hold_action::<UseOffhand>(&mut player, true);
+        hold_action::<CombatControls, UseOffhand>(&mut player, true);
     } else {
-        release_action::<UseOffhand>(&mut player, false);
+        release_action::<CombatControls, UseOffhand>(&mut player, false);
     }
 
     if mainhand {
-        player.mock_once::<Player, UseMainhand>(TriggerState::Fired, true);
+        player.mock_once::<CombatControls, UseMainhand>(TriggerState::Fired, true);
     }
 
     if let Some(aim) = aim
@@ -77,14 +77,20 @@ pub(super) fn set_player_input(
 }
 
 /// Keeps a player action firing with `value` until [`release_action`] ends it.
-fn hold_action<A: InputAction>(player: &mut EntityCommands, value: impl Into<ActionValue>) {
-    player.mock::<Player, A>(TriggerState::Fired, value, MockSpan::Manual);
+fn hold_action<C: Component, A: InputAction>(
+    player: &mut EntityCommands,
+    value: impl Into<ActionValue>,
+) {
+    player.mock::<C, A>(TriggerState::Fired, value, MockSpan::Manual);
 }
 
 /// Ends a held player action, then hands the action back to the keyboard and mouse.
 /// `idle_value` is the action's value at rest.
-fn release_action<A: InputAction>(player: &mut EntityCommands, idle_value: impl Into<ActionValue>) {
-    player.mock_once::<Player, A>(TriggerState::None, idle_value);
+fn release_action<C: Component, A: InputAction>(
+    player: &mut EntityCommands,
+    idle_value: impl Into<ActionValue>,
+) {
+    player.mock_once::<C, A>(TriggerState::None, idle_value);
 }
 
 /// Key presses and releases from `game/key` waiting for their frame.

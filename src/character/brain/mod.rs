@@ -8,6 +8,8 @@ mod inputs;
 use bevy::prelude::*;
 use rand::RngExt;
 
+#[cfg(feature = "dev")]
+pub use self::considerations::BehaviorScoreExplanation;
 pub(super) use self::considerations::{
     ACTION_BASELINE_IDLE, ATTACK_FINISHED, Behavior, CAST_DISTANCE_RANGE, CAST_HYSTERESIS,
     CAST_MAX_RANGE, CAST_MIN_RANGE, CHASE_CAST_RANGE, Consideration, HAS_TARGET, IN_MAINHAND_REACH,
@@ -77,7 +79,7 @@ impl Brain {
     }
 
     /// The name of each behavior running in its slots, with the game time it started.
-    #[cfg(feature = "dev_native")]
+    #[cfg(feature = "dev")]
     pub fn running_behavior_starts(&self) -> impl Iterator<Item = (&'static str, f32)> {
         self.running_behaviors.iter().map(|&running| {
             (

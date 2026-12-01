@@ -290,7 +290,8 @@ pub(super) fn issue_running_motion(
             motions.stop(entity);
             continue;
         };
-        motions.start(entity, key, known_targets.target_hint(entity));
+        let target_hint = known_targets.target(entity).map(|target| target.entity());
+        motions.start(entity, key, target_hint);
     }
 }
 

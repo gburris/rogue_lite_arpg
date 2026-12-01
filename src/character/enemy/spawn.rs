@@ -44,6 +44,18 @@ impl EnemyKind {
     }
 }
 
+impl std::fmt::Display for EnemyKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let name = match self {
+            Self::Warrior => "Warrior",
+            Self::IceMage => "Ice Mage",
+            Self::FireMage => "Fire Mage",
+            Self::Bat => "Bat",
+        };
+        formatter.write_str(name)
+    }
+}
+
 /// Experience paid out when the player defeats this enemy. Scales with
 /// threat: the tanky warrior pays most, the fragile flying bat least.
 #[derive(Component, Default, Clone, Copy, Debug, Deref, DerefMut)]

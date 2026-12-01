@@ -1,0 +1,122 @@
+mod behavior_list;
+mod collapsible;
+mod colors;
+mod gizmos;
+mod hint_list;
+mod inspector;
+mod layers;
+mod selection;
+mod tags;
+mod toggle;
+mod top_bar;
+mod widgets;
+
+use std::time::Duration;
+
+use avian2d::prelude::PhysicsDebugPlugin;
+use bevy::feathers::FeathersPlugins;
+use bevy::feathers::dark_theme::create_dark_theme;
+use bevy::feathers::theme::UiTheme;
+use bevy::prelude::*;
+use bevy::settings::SettingsPlugin;
+use bevy::time::common_conditions::on_real_timer;
+use bevy::transform::TransformSystems;
+use bevy::ui::UiSystems;
+
+use self::gizmos::{HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos};
+use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::widgets::PanelRefreshSystems;
+use crate::prelude::*;
+
+/// Reverse-domain name of the folder that holds the settings files, built from the GitHub
+/// repository path.
+const SETTINGS_APP_NAME: &str = "io.github.gburris.rogue_lite_arpg";
+
+const PANEL_REFRESH_INTERVAL: Duration = Duration::from_millis(100);
+
+pub(super) fn plugin(app: &mut App) {
+    // Before the settings load, so the file fills it in.
+    app.init_resource::<LayerSettings>();
+    app.add_plugins((
+        FeathersPlugins,
+        PhysicsDebugPlugin,
+        SettingsPlugin::new(SETTINGS_APP_NAME),
+    ))
+    .insert_resource(UiTheme(create_dark_theme()))
+    .init_gizmo_group::<SightGizmos>()
+    .init_gizmo_group::<HintGizmos>()
+    .init_gizmo_group::<UntrackedHintGizmos>()
+    .init_gizmo_group::<SelectionGizmos>()
+    .add_systems(Startup, gizmos::style_gizmo_groups)
+    .configure_sets(
+        Update,
+        PanelRefreshSystems
+            .in_set(InGameSystems::HudOverlay)
+            .run_if(on_real_timer(PANEL_REFRESH_INTERVAL))
+            // The workbench writes only its own panels' nodes, never the game HUD's.
+            .ambiguous_with(InGameSystems::HudOverlay),
+    )
+    .add_systems(
+        Update,
+        (
+            (
+                toggle::toggle_workbench,
+                (
+                    layers::toggle_layers_by_key.run_if(any_with_component::<Workbench>),
+                    layers::enable_shown_layer_gizmos,
+                    gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
+                )
+                    .chain(),
+                selection::select_character_on_click.run_if(any_with_component::<Workbench>),
+            )
+                .in_set(InGameSystems::PlayerInput),
+            (
+                toggle::match_cursor_to_workbench,
+                toggle::match_combat_controls_to_workbench,
+                gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
+                gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                selection::draw_selection_rings,
+            )
+                .in_set(InGameSystems::HudOverlay),
+            (
+                (
+                    top_bar::refresh_pause_buttons,
+                    layers::match_layer_checkboxes_to_settings,
+                    inspector::match_inspector_to_selection,
+                    inspector::match_score_trace_to_inspector,
+                    (
+                        tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
+                        tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
+                    ),
+                )
+                    .chain()
+                    .in_set(InGameSystems::HudOverlay),
+                (
+                    top_bar::refresh_top_bar_readouts,
+                    inspector::refresh_inspector_status,
+                    behavior_list::refresh_behavior_list,
+                    hint_list::refresh_hint_list,
+                    tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
+                    colors::refresh_awareness_dots,
+                    widgets::refresh_readout_texts,
+                    widgets::refresh_meter_fills,
+                )
+                    .chain()
+                    .in_set(PanelRefreshSystems),
+            )
+                .chain(),
+        ),
+    )
+    // After the camera follows the player and before UI layout, so tags never trail the camera.
+    .add_systems(
+        PostUpdate,
+        tags::place_tags_above_enemies
+            .after(TransformSystems::Propagate)
+            .before(UiSystems::Layout)
+            .run_if(layer_is_shown(DebugLayer::Tags)),
+    );
+}
+
+/// The root of the workbench's panels, whose presence means the workbench is open.
+#[derive(Component, Clone, Copy, Debug, Default)]
+struct Workbench;

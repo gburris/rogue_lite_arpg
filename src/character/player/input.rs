@@ -7,7 +7,8 @@ use super::interact::PlayerInteractionInput;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_input_context::<Player>();
+    app.add_input_context::<Player>()
+        .add_input_context::<CombatControls>();
 
     // Use Equipment Logic
     app.add_observer(on_use_mainhand_input)
@@ -16,16 +17,12 @@ pub(super) fn plugin(app: &mut App) {
 
     // Pause Logic
     app.add_systems(
-        OnEnter(PauseState::Running),
-        set_controls(ContextActivity::<Player>::ACTIVE),
-    )
-    .add_systems(
         OnEnter(PauseState::Paused),
         set_controls(ContextActivity::<Player>::INACTIVE),
     )
     .add_systems(
-        OnEnter(PlayingState::Death),
-        set_controls(ContextActivity::<Player>::INACTIVE),
+        Update,
+        match_player_controls_to_play.in_set(InGameSystems::PlayerInput),
     );
 
     app.add_observer(on_player_aim);
@@ -62,7 +59,9 @@ pub(super) fn player_actions() -> impl Scene {
                 --
                 {preset::axial::left_stick()}
             ]
-            --
+        ]
+        CombatControls
+        Actions<CombatControls> [
             Action::<AimInput>::new()
             Bindings [
                 Binding::mouse_motion()
@@ -108,9 +107,35 @@ fn set_controls(
     activity: ContextActivity<Player>,
 ) -> impl Fn(Commands, Single<Entity, With<Player>>) {
     move |mut commands, player| {
-        commands.entity(*player).insert(activity);
+        let combat_activity = ContextActivity::<CombatControls>::new(*activity);
+        commands.entity(*player).insert((activity, combat_activity));
     }
 }
+
+/// Turns the player's controls on while the player is alive and dev tools don't pause the game,
+/// and off otherwise. The pause menu stops this system, so opening it turns the controls off
+/// itself.
+fn match_player_controls_to_play(
+    mut commands: Commands,
+    playing_state: Res<State<PlayingState>>,
+    dev_pause_state: Res<DevPauseState>,
+    players: Query<(Entity, &ContextActivity<Player>)>,
+) {
+    let is_active =
+        *playing_state.get() == PlayingState::Playing && *dev_pause_state == DevPauseState::Running;
+    for (player, activity) in &players {
+        if **activity != is_active {
+            commands.entity(player).insert((
+                ContextActivity::<Player>::new(is_active),
+                ContextActivity::<CombatControls>::new(is_active),
+            ));
+        }
+    }
+}
+
+/// The input context for the player's aim and hand uses.
+#[derive(Component, Clone, Default)]
+pub struct CombatControls;
 
 #[derive(InputAction)]
 #[action_output(bool)]

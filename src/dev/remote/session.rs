@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::methods::{debug_name, parse_params};
+use crate::dev::ControlTime;
 use crate::prelude::*;
 
 #[expect(
@@ -47,23 +48,31 @@ struct TimeParams {
 
 pub(super) fn control_time(
     In(params): In<Option<Value>>,
-    mut virtual_time: ResMut<Time<Virtual>>,
+    virtual_time: Res<Time<Virtual>>,
+    pause_state: Res<State<PauseState>>,
+    dev_pause_state: Res<DevPauseState>,
+    mut time_requests: MessageWriter<ControlTime>,
 ) -> BrpResult {
     let TimeParams { paused, speed } = parse_params(params)?;
 
     match paused {
-        Some(true) => virtual_time.pause(),
-        Some(false) => virtual_time.unpause(),
+        Some(true) => {
+            time_requests.write(ControlTime::Pause);
+        }
+        Some(false) => {
+            time_requests.write(ControlTime::Resume);
+        }
         None => {}
     }
     if let Some(speed) = speed {
-        virtual_time.set_relative_speed(speed);
+        time_requests.write(ControlTime::SetSpeed { speed });
     }
 
+    let is_dev_paused = paused.unwrap_or(*dev_pause_state != DevPauseState::Running);
     Ok(json!({
         "time": virtual_time.elapsed_secs(),
-        "paused": virtual_time.is_paused(),
-        "speed": virtual_time.relative_speed(),
+        "paused": is_dev_paused || *pause_state.get() == PauseState::Paused,
+        "speed": speed.map_or(virtual_time.relative_speed(), ControlTime::clamp_speed),
     }))
 }
 

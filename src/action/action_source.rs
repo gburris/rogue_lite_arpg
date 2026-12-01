@@ -29,6 +29,15 @@ impl ActionKey {
     pub const OFFHAND: Self = Self::Equipped(EquipmentSlot::Offhand);
 }
 
+impl std::fmt::Display for ActionKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Equipped(equipment_slot) => write!(formatter, "{equipment_slot}"),
+            Self::Ability(ability) => write!(formatter, "{ability:?}"),
+        }
+    }
+}
+
 /// Marks an action source whose use is an attack, like a swing, a cast or a bite.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Attack;

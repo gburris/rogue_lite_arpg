@@ -19,6 +19,8 @@ use crate::prelude::*;
 pub mod prelude {
     pub use super::Character;
     pub use super::ability::{Abilities, Ability};
+    #[cfg(feature = "dev")]
+    pub use super::brain::BehaviorScoreExplanation;
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
     pub use super::kinematics::{
@@ -30,6 +32,8 @@ pub mod prelude {
     pub use super::perception::{KnownTargets, TargetInfo};
     #[cfg(feature = "dev_tools")]
     pub use super::perception::{RecentHit, SightRay, VisionCone, attacker_hint};
+    #[cfg(feature = "dev")]
+    pub use super::player::CombatControls;
     pub use super::player::{
         Attribute, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
         PlayerInteraction, PlayerInteractionRadius,

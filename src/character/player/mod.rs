@@ -8,6 +8,8 @@ mod status_bars;
 use avian2d::prelude::*;
 use bevy::prelude::*;
 
+#[cfg(feature = "dev")]
+pub use self::input::CombatControls;
 pub use self::input::PlayerAim;
 #[cfg(feature = "dev_native")]
 pub use self::input::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};

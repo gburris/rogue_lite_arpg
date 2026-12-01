@@ -21,7 +21,7 @@ pub enum SkipReason {
 }
 
 impl SkipReason {
-    /// Short text for the debug overlay.
+    /// Short text for dev views.
     pub const fn label(self) -> &'static str {
         match self {
             Self::SlotCommitted => "slot committed",

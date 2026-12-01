@@ -65,11 +65,7 @@ pub(super) fn plugin(app: &mut App) {
                     gizmos::flow_remembered_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
                 )
                     .chain(),
-                (
-                    focus::hover_enemy_under_pointer,
-                    focus::select_enemy_on_click.run_if(any_with_component::<Workbench>),
-                )
-                    .chain(),
+                focus::select_character_on_click.run_if(any_with_component::<Workbench>),
             )
                 .in_set(InGameSystems::PlayerInput),
             (
@@ -78,15 +74,15 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::show_time_state_on_buttons,
                     layers::check_shown_layer_boxes,
-                    inspector::show_inspector_for_selected_enemy,
-                    inspector::trace_inspected_enemy_scores,
+                    inspector::show_inspector_for_selected_character,
+                    inspector::trace_inspected_character_scores,
                     (
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
                         tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
                     ),
                     (
                         top_bar::refresh_top_bar_readouts,
-                        inspector::show_inspected_enemy_status,
+                        inspector::show_inspected_character_status,
                         behavior_board::show_behavior_scores,
                         hint_list::show_known_hints,
                         tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),

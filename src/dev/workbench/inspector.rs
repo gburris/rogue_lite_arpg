@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::behavior_board::behavior_section;
-use super::focus::SelectedEnemy;
+use super::focus::SelectedCharacter;
 use super::gizmos::{HEALTH, awareness_dot};
 use super::hint_list::hint_section;
 use super::widgets::{
@@ -24,15 +24,15 @@ const STATUS_NAME_WIDTH: Val = Val::Px(52.0);
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct InspectorDock;
 
-/// Links the inspector panel to the enemy it shows.
+/// Links the inspector panel to the character it shows.
 #[derive(Component, Clone, Copy, Debug)]
 #[relationship(relationship_target = Inspector)]
 pub(super) struct InspectorOf {
-    pub(super) enemy: Entity,
+    pub(super) character: Entity,
 }
 
-/// The inspector panel showing this enemy's brain, while it is selected and the workbench open.
-/// Only the selected enemy has one, so at most one enemy is inspected at a time.
+/// The inspector panel showing this character's brain, while it is selected and the workbench
+/// open. Only the selected character has one, so at most one character is inspected at a time.
 #[derive(Component, Debug)]
 #[relationship_target(relationship = InspectorOf, linked_spawn)]
 pub(super) struct Inspector(Entity);
@@ -50,56 +50,71 @@ pub(super) enum StatusLine {
     Action,
 }
 
-/// Shows the inspector for the selected enemy, replacing the one of an enemy no longer selected.
-pub(super) fn show_inspector_for_selected_enemy(
+/// Shows the inspector for the selected character, replacing the one of a character no longer
+/// selected.
+pub(super) fn show_inspector_for_selected_character(
     mut commands: Commands,
     docks: Query<Entity, With<InspectorDock>>,
-    selected_enemies: Query<(Entity, &EnemyKind, &Brain, Has<Inspector>), With<SelectedEnemy>>,
+    selected_characters: Query<
+        (
+            Entity,
+            &Brain,
+            Option<&EnemyKind>,
+            Option<&Name>,
+            Has<Inspector>,
+        ),
+        With<SelectedCharacter>,
+    >,
     inspectors: Query<(Entity, &InspectorOf)>,
 ) {
     let Some(dock) = docks.iter().next() else {
         return;
     };
-    let selected_enemy = selected_enemies.iter().next();
+    let selected_character = selected_characters.iter().next();
     for (inspector, inspector_of) in &inspectors {
-        if selected_enemy.is_none_or(|(enemy, ..)| enemy != inspector_of.enemy) {
+        if selected_character.is_none_or(|(character, ..)| character != inspector_of.character) {
             commands.entity(inspector).despawn();
         }
     }
-    if let Some((enemy, &kind, brain, false)) = selected_enemy {
+    if let Some((character, brain, enemy_kind, name, false)) = selected_character {
+        let title = match (enemy_kind, name) {
+            (Some(enemy_kind), _) => enemy_kind.to_string(),
+            (None, Some(name)) => name.to_string(),
+            (None, None) => "Character".to_owned(),
+        };
         let behavior_count = brain.definition().behaviors.len();
-        commands.spawn_scene(inspector_panel(dock, enemy, kind, behavior_count));
+        commands.spawn_scene(inspector_panel(dock, character, title, behavior_count));
     }
 }
 
-/// Keeps a [`ScoreTrace`] on the inspected enemy only, since only the inspector shows one.
-pub(super) fn trace_inspected_enemy_scores(
+/// Keeps a [`ScoreTrace`] on the inspected character only, since only the inspector shows one.
+pub(super) fn trace_inspected_character_scores(
     mut commands: Commands,
-    traced_enemies: Query<Entity, (With<TracedForInspector>, Without<Inspector>)>,
-    untraced_enemies: Query<Entity, (With<Inspector>, Without<ScoreTrace>)>,
+    traced_characters: Query<Entity, (With<TracedForInspector>, Without<Inspector>)>,
+    untraced_characters: Query<Entity, (With<Inspector>, Without<ScoreTrace>)>,
 ) {
-    for enemy in &traced_enemies {
+    for character in &traced_characters {
         commands
-            .entity(enemy)
+            .entity(character)
             .remove::<(ScoreTrace, TracedForInspector)>();
     }
-    for enemy in &untraced_enemies {
+    for character in &untraced_characters {
         commands
-            .entity(enemy)
+            .entity(character)
             .insert((ScoreTrace::default(), TracedForInspector));
     }
 }
 
 /// Refreshes the inspector's status line: health, and what each slot holds and for how long.
-pub(super) fn show_inspected_enemy_status(
+pub(super) fn show_inspected_character_status(
     virtual_time: Res<Time<Virtual>>,
-    inspected_enemy: Single<(Entity, &Brain, &Health), With<Inspector>>,
+    inspected_character: Single<(Entity, &Brain, &Health), With<Inspector>>,
     actions: ActionStatus,
     mut readouts: Query<(&StatusLine, &mut Readout)>,
     mut meters: Query<&mut Meter, With<StatusLine>>,
     mut age_texts: Query<(&StatusLine, &mut Text)>,
 ) {
-    let (enemy, brain, health) = *inspected_enemy;
+    let (character, brain, health) = *inspected_character;
     let now = virtual_time.elapsed_secs();
     let mut motion_line = None;
     let mut action_line = None;
@@ -118,7 +133,7 @@ pub(super) fn show_inspected_enemy_status(
         }
         if let Some(action) = behavior.action {
             let action_name = match action.key() {
-                Some(action_key) if actions.is_using(enemy, action_key) => {
+                Some(action_key) if actions.is_using(character, action_key) => {
                     format!("{action_key} (in use)")
                 }
                 Some(action_key) => action_key.to_string(),
@@ -154,22 +169,21 @@ pub(super) fn show_inspected_enemy_status(
 fn on_close_inspector_pressed(
     _: On<Activate>,
     mut commands: Commands,
-    selected_enemies: Query<Entity, With<SelectedEnemy>>,
+    selected_characters: Query<Entity, With<SelectedCharacter>>,
 ) {
-    for enemy in &selected_enemies {
-        commands.entity(enemy).remove::<SelectedEnemy>();
+    for character in &selected_characters {
+        commands.entity(character).remove::<SelectedCharacter>();
     }
 }
 
 fn inspector_panel(
     dock: Entity,
-    enemy: Entity,
-    kind: EnemyKind,
+    character: Entity,
+    title: String,
     behavior_count: usize,
 ) -> impl Scene {
-    let inspector_of = InspectorOf { enemy };
-    let title = kind.to_string();
-    let entity_name = format!("#{enemy}");
+    let inspector_of = InspectorOf { character };
+    let entity_name = format!("#{character}");
     bsn! {
         @pane()
         ~{inspector_of}
@@ -180,7 +194,7 @@ fn inspector_panel(
         Children [
             @pane_header()
             Children [
-                @awareness_dot(enemy)
+                @awareness_dot(character)
                 --
                 @label(title)
                 --

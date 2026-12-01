@@ -6,7 +6,7 @@ use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
 
-use super::focus::EnemyFocus;
+use super::focus::CharacterFocus;
 use super::gizmos::{FOCUS, awareness_dot};
 use super::widgets::{CORNER_RADIUS, TextTone, mono_font, mono_text, set_text_if_changed};
 use crate::prelude::*;
@@ -85,19 +85,19 @@ pub(super) fn refresh_enemy_tags(
     wander_progress: Query<&WanderProgress>,
     known_targets: KnownTargets,
     actions: ActionStatus,
-    focus: EnemyFocus,
+    focus: CharacterFocus,
     tag_parts: Query<&Children>,
     mut summary_spans: Query<(&SummarySpan, &mut TextSpan, &mut TextColor)>,
     mut text_buffer: Local<String>,
     mut action_name_buffer: Local<String>,
 ) {
-    let focused_enemy = focus.focused_enemy();
+    let focused_character = focus.focused_character();
     for (tag, tag_of, mut border_color, mut z_index) in &mut tags {
         let enemy = tag_of.enemy;
         let Ok((brain, running_motion)) = enemies.get(enemy) else {
             continue;
         };
-        let is_focused = focused_enemy == Some(enemy);
+        let is_focused = focused_character == Some(enemy);
         let border = if is_focused {
             FOCUS.base
         } else {

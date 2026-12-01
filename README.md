@@ -470,7 +470,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F7 | Dev | When paused, runs to the next fixed step |
 | F10 | Native dev | Toggles player invincibility |
 | `` ` `` | Dev | Opens or closes the workbench: time controls, the `game/ai/...` counts and the layer tray |
-| 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Tags and Physics layers, which stay drawn while the workbench is closed. Shift+1 to 4 pick the Perception, Movement, Combat and Quiet presets |
+| 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Tags and Physics layers, which stay drawn while the workbench is closed. |
 | F11 | Native dev | Defeats all enemies |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent

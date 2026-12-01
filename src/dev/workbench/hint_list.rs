@@ -17,7 +17,7 @@ pub(super) struct HintList;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct HintRow;
 
-/// The line the hint list shows while the enemy knows of nothing.
+/// The line the hint list shows while the character knows of nothing.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct NoHintsLine;
 
@@ -32,7 +32,7 @@ pub(super) enum HintRowText {
     Status,
 }
 
-/// The hint section's status: how many hints the inspected enemy holds.
+/// The hint section's status: how many hints the inspected character holds.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct HintCount;
 
@@ -44,10 +44,10 @@ struct HintLine {
     is_tracked: bool,
 }
 
-/// Refreshes the hint list, rebuilding its rows when the enemy gains or loses a hint.
+/// Refreshes the hint list, rebuilding its rows when the character gains or loses a hint.
 pub(super) fn show_known_hints(
     mut commands: Commands,
-    inspected_enemy: Single<Entity, With<Inspector>>,
+    inspected_character: Single<Entity, With<Inspector>>,
     hint_list: Single<(Entity, Option<&Children>), With<HintList>>,
     known_targets: KnownTargets,
     subjects: Query<(Has<Player>, Option<&EnemyKind>)>,
@@ -59,7 +59,7 @@ pub(super) fn show_known_hints(
     mut row_texts: Query<(&HintRowText, &mut Text)>,
 ) {
     let hint_lines: Vec<HintLine> = known_targets
-        .hints(*inspected_enemy)
+        .hints(*inspected_character)
         .map(|hint| {
             let subject_name = match subjects.get(hint.subject()) {
                 Ok((true, _)) => "Player".to_owned(),
@@ -121,7 +121,7 @@ pub(super) fn show_known_hints(
     }
 }
 
-/// The inspector's hint section: one row per location hint the enemy holds.
+/// The inspector's hint section: one row per location hint the character holds.
 pub(super) fn hint_section() -> impl Scene {
     section(
         "HINTS",

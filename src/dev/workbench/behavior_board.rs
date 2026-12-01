@@ -45,7 +45,7 @@ pub(super) enum BehaviorRowText {
     Considerations,
 }
 
-/// The behavior section's status: how long ago the inspected enemy last decided.
+/// The behavior section's status: how long ago the inspected character last decided.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct DecisionAge;
 
@@ -67,12 +67,12 @@ impl RowSummary<'_> {
     }
 }
 
-/// Refreshes the behavior board from the inspected enemy's last decision, sorting the rows by
+/// Refreshes the behavior board from the inspected character's last decision, sorting the rows by
 /// score with the skipped ones last.
 pub(super) fn show_behavior_scores(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
-    inspected_enemy: Single<(&Brain, Option<&ScoreTrace>), With<Inspector>>,
+    inspected_character: Single<(&Brain, Option<&ScoreTrace>), With<Inspector>>,
     behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
     children: Query<&Children>,
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
@@ -80,7 +80,7 @@ pub(super) fn show_behavior_scores(
     mut score_meters: Query<&mut Meter>,
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
-    let (brain, score_trace) = *inspected_enemy;
+    let (brain, score_trace) = *inspected_character;
     let (behavior_list, rows) = *behavior_list;
     let behaviors = brain.definition().behaviors;
     let explanation_of = |index: usize| {

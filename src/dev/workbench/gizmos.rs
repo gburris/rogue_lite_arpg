@@ -3,7 +3,7 @@ use std::f32::consts::TAU;
 use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
 
-use super::focus::EnemyFocus;
+use super::focus::CharacterFocus;
 use super::layers::DebugLayer;
 use super::widgets::dot;
 use crate::prelude::*;
@@ -59,7 +59,7 @@ pub(super) const SIGHT: GizmoColor = GizmoColor::from_hue(0.13, 80.0);
 pub(super) const HINTS: GizmoColor = GizmoColor::from_hue(0.14, 310.0);
 /// The Physics layer.
 pub(super) const PHYSICS: GizmoColor = GizmoColor::from_hue(0.06, 230.0);
-/// The hovered and selected enemy, in the workbench's selection hue.
+/// The selected character, in the workbench's selection hue.
 pub(super) const FOCUS: GizmoColor = GizmoColor::from_hue(0.13, 255.0);
 /// A sight ray to a subject in sight.
 pub(super) const IN_SIGHT: GizmoColor = GizmoColor::from_hue(0.16, 150.0);
@@ -85,7 +85,7 @@ pub(super) struct HintGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct RememberedGizmos;
 
-/// The gizmo group of the rings under the hovered and selected enemy, drawn whatever the layers.
+/// The gizmo group of the rings under the selected character, drawn whatever the layers.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct FocusGizmos;
 
@@ -155,7 +155,7 @@ fn read_awareness(character: Entity, known_targets: &KnownTargets) -> Awareness 
     awareness
 }
 
-/// `color` with its alpha scaled by `emphasis`; see [`EnemyFocus::emphasis`].
+/// `color` with its alpha scaled by `emphasis`; see [`CharacterFocus::emphasis`].
 pub(super) fn fade(color: Color, emphasis: f32) -> Color {
     color.with_alpha(color.alpha() * emphasis)
 }
@@ -226,7 +226,7 @@ pub(super) fn draw_sight(
     characters: Query<(Entity, &Transform, &Vision, &VisionCone, &SightRay)>,
     subjects: Query<&Transform>,
     known_targets: KnownTargets,
-    focus: EnemyFocus,
+    focus: CharacterFocus,
 ) {
     for (character, transform, vision, vision_cone, sight_ray) in &characters {
         let emphasis = focus.emphasis(character);
@@ -297,7 +297,7 @@ pub(super) fn draw_hints(
     characters: Query<(Entity, &Transform), With<VisionCone>>,
     subjects: Query<&Transform>,
     known_targets: KnownTargets,
-    focus: EnemyFocus,
+    focus: CharacterFocus,
     time: Res<Time>,
 ) {
     const FILL_RINGS: usize = 4;

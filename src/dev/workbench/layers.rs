@@ -5,7 +5,7 @@ use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
-use super::gizmos::{HintGizmos, SightGizmos, UntrackedHintGizmos};
+use super::gizmos::{HintGizmos, SightGizmos, StatusRingGizmos, UntrackedHintGizmos};
 use super::widgets::{key_hint_checkbox, key_name};
 use crate::prelude::*;
 
@@ -16,10 +16,17 @@ pub(super) enum DebugLayer {
     Hints,
     Tags,
     Physics,
+    Status,
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Tags, Self::Physics];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Sight,
+        Self::Hints,
+        Self::Tags,
+        Self::Physics,
+        Self::Status,
+    ];
 
     /// The number key that shows or hides this layer while the workbench is open.
     fn key(self) -> KeyCode {
@@ -28,6 +35,7 @@ impl DebugLayer {
             Self::Hints => KeyCode::Digit2,
             Self::Tags => KeyCode::Digit6,
             Self::Physics => KeyCode::Digit8,
+            Self::Status => KeyCode::Digit9,
         }
     }
 
@@ -37,6 +45,7 @@ impl DebugLayer {
             Self::Hints => "Hints",
             Self::Tags => "Tags",
             Self::Physics => "Physics",
+            Self::Status => "Status",
         }
     }
 
@@ -53,12 +62,17 @@ impl DebugLayer {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
                 config_store.config_mut::<CameraGizmos>().0.enabled = enabled;
             }
+            Self::Status => config_store.config_mut::<StatusRingGizmos>().0.enabled = enabled,
         }
     }
 }
 
 const _: () = match DebugLayer::Sight {
-    DebugLayer::Sight | DebugLayer::Hints | DebugLayer::Tags | DebugLayer::Physics => {}
+    DebugLayer::Sight
+    | DebugLayer::Hints
+    | DebugLayer::Tags
+    | DebugLayer::Physics
+    | DebugLayer::Status => {}
 };
 
 /// The layers shown, kept between runs in `dev.toml`. They stay drawn while the workbench is

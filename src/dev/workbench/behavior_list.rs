@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::collapsible::{
     CollapsibleBody, Expansion, collapsible_chevron, collapsible_header, collapsible_section,
 };
-use super::colors::{BLUE, ORANGE};
+use super::colors::{AMBER, BLUE, ORANGE};
 use super::inspector::Inspector;
 use super::widgets::{
     Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_text_if_changed,
@@ -36,6 +36,10 @@ pub(super) struct BehaviorList;
 pub(super) struct BehaviorRow {
     index: usize,
 }
+
+/// The gold end of a score bar: the part of the score that momentum added.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct MomentumBonus;
 
 /// What a text of a [`BehaviorRow`] shows.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +74,7 @@ impl BehaviorRowSummary<'_> {
 }
 
 /// Refreshes the behavior list from the inspected character's last decision, sorting the rows by
-/// score with the skipped ones last.
+/// score with the skipped ones last. Each score bar is scaled to the decision's highest score.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
@@ -80,6 +84,7 @@ pub(super) fn refresh_behavior_list(
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
     mut behavior_rows: Query<(&BehaviorRow, &Expansion, &mut BackgroundColor)>,
     mut score_meters: Query<&mut Meter>,
+    mut momentum_bonuses: Query<&mut Node, (With<MomentumBonus>, Without<BehaviorRowText>)>,
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
     let (brain, score_trace) = *inspected_character;
@@ -105,6 +110,7 @@ pub(super) fn refresh_behavior_list(
     for mut decision_age_text in &mut decision_age_texts {
         set_text_if_changed(&mut decision_age_text, &decision_age);
     }
+    let bar_scale = read_bar_scale(score_trace);
     let mut ranked_rows: Vec<(Entity, f32)> = rows
         .iter()
         .filter_map(|row| {
@@ -151,9 +157,11 @@ pub(super) fn refresh_behavior_list(
                     TextTone::Dim.color()
                 };
                 score_meter.set_if_neq(Meter {
-                    fraction: summary.score().unwrap_or(0.0),
+                    fraction: summary.score().unwrap_or(0.0) / bar_scale,
                     color,
                 });
+            } else if let Ok(mut bonus_node) = momentum_bonuses.get_mut(row_part) {
+                place_momentum_bonus(&mut bonus_node, summary, bar_scale);
             } else if let Ok((&row_text, mut text, mut text_color, mut node)) =
                 row_texts.get_mut(row_part)
             {
@@ -172,6 +180,42 @@ pub(super) fn refresh_behavior_list(
                 text_color.set_if_neq(TextColor(color));
             }
         }
+    }
+}
+
+fn read_bar_scale(score_trace: Option<&ScoreTrace>) -> f32 {
+    let highest_score = score_trace
+        .into_iter()
+        .flat_map(|score_trace| &score_trace.behavior_explanations)
+        .filter(|explanation| explanation.skipped.is_none())
+        .filter_map(|explanation| explanation.score)
+        .fold(0.0, f32::max);
+    if highest_score > 0.0 {
+        highest_score
+    } else {
+        1.0
+    }
+}
+
+fn place_momentum_bonus(bonus_node: &mut Mut<Node>, summary: BehaviorRowSummary, bar_scale: f32) {
+    let momentum = summary
+        .explanation
+        .map_or(1.0, |explanation| explanation.momentum);
+    let bar_end = summary.score().unwrap_or(0.0) / bar_scale;
+    let bonus_start = bar_end / momentum;
+    let (display, left, width) = if momentum > 1.0 && bar_end > 0.0 {
+        (
+            Display::Flex,
+            percent(bonus_start * 100.0),
+            percent((bar_end - bonus_start) * 100.0),
+        )
+    } else {
+        (Display::None, percent(0), percent(0))
+    };
+    if bonus_node.display != display || bonus_node.left != left || bonus_node.width != width {
+        bonus_node.display = display;
+        bonus_node.left = left;
+        bonus_node.width = width;
     }
 }
 
@@ -219,6 +263,7 @@ fn behavior_row(index: usize) -> impl Scene {
                 Node {
                     width: SCORE_BAR_WIDTH,
                 }
+                Children [ @momentum_bonus() ]
                 --
                 @mono_text(size::SMALL_FONT)
                 ~{BehaviorRowText::Score}
@@ -251,6 +296,19 @@ fn behavior_row(index: usize) -> impl Scene {
                 ~{BehaviorRowText::Considerations}
             ]
         ]
+    }
+}
+
+fn momentum_bonus() -> impl Scene {
+    bsn! {
+        MomentumBonus
+        Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            height: percent(100),
+        }
+        BackgroundColor({AMBER.bright})
+        Pickable::IGNORE
     }
 }
 

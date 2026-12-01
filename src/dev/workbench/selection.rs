@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::Workbench;
 use super::colors::BLUE;
-use super::gizmos::{SelectionGizmos, feet_position};
+use super::gizmos::{STATUS_RING_HALF_SIZE, SelectionGizmos, feet_position};
 use super::toggle::is_pointer_over_workbench;
 use crate::prelude::*;
 
@@ -16,7 +16,13 @@ const SELECT_RADIUS: f32 = 24.0;
 const UNSELECTED_EMPHASIS: f32 = 0.2;
 
 /// Half the width and height of the ring under the selected character's feet.
-const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(16.0, 7.0);
+const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(
+    STATUS_RING_HALF_SIZE.x + SELECTION_RING_MARGIN.x,
+    STATUS_RING_HALF_SIZE.y + SELECTION_RING_MARGIN.y,
+);
+
+/// Gap between the status ring and the inner selection ring.
+const SELECTION_RING_MARGIN: Vec2 = Vec2::new(5.0, 3.0);
 
 /// Gap between the inner and outer ring under the selected character.
 const SELECTION_RING_SPACING: f32 = 3.0;
@@ -104,12 +110,16 @@ pub(super) fn draw_selection_rings(
     selected_characters: Query<&Transform, With<SelectedCharacter>>,
 ) {
     for transform in &selected_characters {
-        let feet = feet_position(transform.translation.xy());
-        gizmos.ellipse_2d(feet, SELECTION_RING_HALF_SIZE, BLUE.bright);
-        gizmos.ellipse_2d(
-            feet,
-            SELECTION_RING_HALF_SIZE + SELECTION_RING_SPACING,
-            BLUE.dim,
-        );
+        draw_selection_ring(&mut gizmos, feet_position(transform.translation.xy()));
     }
+}
+
+/// Draws the double ring that marks what the workbench points at, around `feet`.
+pub(super) fn draw_selection_ring(gizmos: &mut Gizmos<SelectionGizmos>, feet: Vec2) {
+    gizmos.ellipse_2d(feet, SELECTION_RING_HALF_SIZE, BLUE.bright);
+    gizmos.ellipse_2d(
+        feet,
+        SELECTION_RING_HALF_SIZE + SELECTION_RING_SPACING,
+        BLUE.dim,
+    );
 }

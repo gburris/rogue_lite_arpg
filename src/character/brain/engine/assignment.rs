@@ -15,8 +15,10 @@ pub enum SkipReason {
     SlotCommitted,
     /// This is the committed behavior holding its slots, so it is not re-scored.
     RunningCommitted,
-    /// It cannot start now: a missing capability, a cooldown, a start roll retry delay, or the
-    /// world state.
+    /// It won a decision but missed its start roll, and waits out the retry delay; see
+    /// [`Behavior::with_start_chance`](super::Behavior::with_start_chance).
+    StartRollWaiting,
+    /// It cannot start now: a missing capability, a cooldown, or the world state.
     Unavailable,
 }
 
@@ -26,27 +28,36 @@ impl SkipReason {
         match self {
             Self::SlotCommitted => "slot committed",
             Self::RunningCommitted => "running committed",
+            Self::StartRollWaiting => "start roll wait",
             Self::Unavailable => "unavailable",
         }
     }
 }
 
+/// Whether a behavior may start now, as the game answers it; anything but `Ready` skips it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Availability {
+    Ready,
+    StartRollWaiting,
+    Unavailable,
+}
+
 /// Scores every behavior not skipped (see [`SkipReason`]), then takes them
 /// from the highest score down while their slots are free; ties go to the
 /// earlier behavior. A `false` from `start` drops a winner for the next best.
-/// `read` answers each consideration's input and `available` whether the behavior at an index
+/// `read` answers each consideration's input and `availability` whether the behavior at an index
 /// may start now. Behavior ids, taken and returned, are indices into
 /// `definition.behaviors`.
 pub(in crate::character::brain) fn assign_behaviors_to_slots<V: BrainVocabulary>(
     definition: &BrainDefinition<V>,
     read: &impl Fn(V::Input) -> Option<f32>,
-    available: &impl Fn(usize) -> bool,
+    availability: &impl Fn(usize) -> Availability,
     running_behavior_ids: &[usize],
     mut start: impl FnMut(usize) -> bool,
 ) -> Vec<usize> {
     let mut scores = [0.0_f32; MAX_BEHAVIORS];
     for (index, behavior) in definition.behaviors.iter().enumerate() {
-        if find_skip_reason(definition, index, available, running_behavior_ids).is_some() {
+        if find_skip_reason(definition, index, availability, running_behavior_ids).is_some() {
             continue;
         }
         let is_current = running_behavior_ids.contains(&index);
@@ -84,7 +95,7 @@ pub(in crate::character::brain) fn assign_behaviors_to_slots<V: BrainVocabulary>
 pub(super) fn find_skip_reason<V: BrainVocabulary>(
     definition: &BrainDefinition<V>,
     index: usize,
-    available: &impl Fn(usize) -> bool,
+    availability: &impl Fn(usize) -> Availability,
     running_behavior_ids: &[usize],
 ) -> Option<SkipReason> {
     let behavior = &definition.behaviors[index];
@@ -100,7 +111,11 @@ pub(super) fn find_skip_reason<V: BrainVocabulary>(
     if slot_committed {
         return Some(SkipReason::SlotCommitted);
     }
-    (!available(index)).then_some(SkipReason::Unavailable)
+    match availability(index) {
+        Availability::Ready => None,
+        Availability::StartRollWaiting => Some(SkipReason::StartRollWaiting),
+        Availability::Unavailable => Some(SkipReason::Unavailable),
+    }
 }
 
 pub(super) fn momentum_multiplier(is_current: bool) -> f32 {

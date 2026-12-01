@@ -39,6 +39,20 @@ impl Cooldown {
         (self.ready_at - now).max(0.0)
     }
 
+    /// The share of the wait left at virtual time `now`, from 1 just after a use to 0 once ready.
+    /// A wait lengthened by jitter or a lock-out counts as full until it shortens past `seconds`.
+    #[cfg(feature = "dev")]
+    pub fn fraction_remaining(&self, now: f32) -> f32 {
+        let remaining_seconds = self.remaining_seconds(now);
+        if remaining_seconds <= 0.0 {
+            return 0.0;
+        }
+        if self.seconds <= 0.0 {
+            return 1.0;
+        }
+        (remaining_seconds / self.seconds).min(1.0)
+    }
+
     /// Whether the wait is over at virtual time `now`.
     pub fn is_ready(&self, now: f32) -> bool {
         now >= self.ready_at

@@ -5,7 +5,7 @@ mod assignment;
 mod behavior;
 mod scoring;
 
-pub(super) use self::assignment::assign_behaviors_to_slots;
+pub(super) use self::assignment::{Availability, assign_behaviors_to_slots};
 pub(super) use self::behavior::validate_brain;
 pub use self::behavior::{Behavior, BrainDefinition, BrainVocabulary, CommitPolicy};
 pub use self::scoring::{BehaviorScoreExplanation, Consideration, Curve};

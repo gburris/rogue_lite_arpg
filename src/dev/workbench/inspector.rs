@@ -7,12 +7,12 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::behavior_list::behavior_section;
-use super::colors::{RED, awareness_dot};
+use super::colors::{ORANGE, RED, awareness_dot};
 use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
 use super::widgets::{
-    Meter, Readout, dim_mono_text, meter, mono_font, on_workbench_control_clicked, readout,
-    set_text_if_changed,
+    Meter, Readout, dim_mono_text, meter, mono_font, mono_text, on_workbench_control_clicked,
+    readout, set_text_if_changed,
 };
 use crate::prelude::*;
 
@@ -74,6 +74,11 @@ pub(super) enum StatusLine {
     Action,
 }
 
+/// The badge beside the motion slot that shows the interrupt tier of a committed motion, hidden
+/// while the motion is continuously scored.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct CommitBadge;
+
 /// Shows the inspector for the selected character, replacing the one of a character no longer
 /// selected.
 pub(super) fn match_inspector_to_selection(
@@ -126,14 +131,16 @@ pub(super) fn match_score_trace_to_inspector(
     }
 }
 
-/// Refreshes the inspector's status line: health, and what each slot holds and for how long.
+/// Refreshes the inspector's status line: health, what each slot holds and for how long, and
+/// whether the motion is committed.
 pub(super) fn refresh_inspector_status(
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(Entity, &Brain, &Health), With<Inspector>>,
     actions: ActionStatus,
     mut readouts: Query<(&StatusLine, &mut Readout)>,
     mut meters: Query<&mut Meter, With<StatusLine>>,
-    mut age_texts: Query<(&StatusLine, &mut Text)>,
+    mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
+    mut commit_badges: Query<(&mut Text, &mut Node), With<CommitBadge>>,
 ) {
     let (character, brain, health) = *inspected_character;
     let now = virtual_time.elapsed_secs();
@@ -184,6 +191,25 @@ pub(super) fn refresh_inspector_status(
     for (&status_line, mut age_text) in &mut age_texts {
         let age = slot_line(status_line).map_or("", |(_, age)| age);
         set_text_if_changed(&mut age_text, age);
+    }
+    let interrupt_tier = match brain.motion_commit_policy() {
+        Some(CommitPolicy::UntilFinished { interrupt_tier }) => Some(interrupt_tier),
+        Some(CommitPolicy::ContinuouslyScored) | None => None,
+    };
+    for (mut badge_text, mut badge_node) in &mut commit_badges {
+        let display = match interrupt_tier {
+            Some(interrupt_tier) => {
+                set_text_if_changed(
+                    &mut badge_text,
+                    &format!("committed · tier {interrupt_tier}"),
+                );
+                Display::Flex
+            }
+            None => Display::None,
+        };
+        if badge_node.display != display {
+            badge_node.display = display;
+        }
     }
 }
 
@@ -256,7 +282,7 @@ fn inspector_panel(
                     row_gap: px(2),
                 }
                 Children [
-                    @slot_readout("motion", StatusLine::Motion)
+                    @motion_slot_readout()
                     --
                     @slot_readout("action", StatusLine::Action)
                 ]
@@ -285,6 +311,30 @@ fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
             --
             @dim_mono_text(size::EXTRA_SMALL_FONT)
             ~{status_line}
+        ]
+    }
+}
+
+fn motion_slot_readout() -> impl Scene {
+    bsn! {
+        @status_readout("motion", StatusLine::Motion)
+        Children [
+            @mono_text(size::EXTRA_SMALL_FONT)
+            CommitBadge
+            Node {
+                display: Display::None,
+                margin: UiRect::left(px(4)),
+                padding: UiRect::horizontal(px(4)),
+                border: px(1),
+                border_radius: BorderRadius::all(px(3)),
+            }
+            BorderColor::all({ORANGE.dim})
+            TextColor({ORANGE.bright})
+            --
+            @flex_spacer()
+            --
+            @dim_mono_text(size::EXTRA_SMALL_FONT)
+            ~{StatusLine::Motion}
         ]
     }
 }

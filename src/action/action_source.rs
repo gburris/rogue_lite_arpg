@@ -207,6 +207,24 @@ impl ActionStatus<'_, '_> {
         self.is_using_any_matching(holder, |_| true)
     }
 
+    /// The largest share of a cooldown left among `holder`'s action sources; see
+    /// [`Cooldown::fraction_remaining`].
+    #[cfg(feature = "dev")]
+    pub fn longest_cooldown_fraction_remaining(&self, holder: Entity) -> f32 {
+        let Ok(holder) = self.holders.get(holder) else {
+            return 0.0;
+        };
+        let now = self.time.elapsed_secs();
+        let equipped_sources = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+            .into_iter()
+            .filter_map(|equipment_slot| equipment_slot.equipped(holder.mainhand, holder.offhand));
+        equipped_sources
+            .chain(holder.ability_sources())
+            .filter_map(|source| self.sources.get(source).ok())
+            .map(|source| source.cooldown.fraction_remaining(now))
+            .fold(0.0, f32::max)
+    }
+
     /// The action source `holder` would use for `key` now, or why it can't.
     pub fn can_start(&self, holder: Entity, key: ActionKey) -> Result<Entity, ActionFailure> {
         let source = self

@@ -1,9 +1,9 @@
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
 
-use super::colors::{GREEN, RED, SLATE, fade, read_awareness};
+use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
 use super::layers::DebugLayer;
 use super::selection::Selection;
 use crate::prelude::*;
@@ -36,6 +36,16 @@ const CIRCLE_RESOLUTION: u32 = 64;
 /// Half the width and height of the ring at a hint, flattened to lie on the ground.
 const HINT_RING_HALF_SIZE: Vec2 = Vec2::new(12.0, 5.0);
 
+/// Half the width and height of the status ring under a character's feet.
+pub(super) const STATUS_RING_HALF_SIZE: Vec2 = Vec2::new(15.0, 6.0);
+
+/// Width of the status rings' lines, in screen pixels: wider than other gizmos, since the rings
+/// are read at a glance across a crowd.
+const STATUS_RING_LINE_WIDTH: f32 = 3.0;
+
+/// The share of each dash period that a dashed ring's dash fills.
+const DASH_SHARE_OF_PERIOD: f32 = 0.6;
+
 /// The gizmo group of the Sight layer.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct SightGizmos;
@@ -49,7 +59,12 @@ pub(super) struct HintGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 
-/// The gizmo group of the rings under the selected character, drawn whatever the layers.
+/// The gizmo group of the Status layer: the status rings under characters with a brain.
+#[derive(GizmoConfigGroup, Default, Reflect)]
+pub(super) struct StatusRingGizmos;
+
+/// The gizmo group of the rings under the selected character and the hint whose row the pointer
+/// is over, drawn whatever the layers.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct SelectionGizmos;
 
@@ -59,6 +74,8 @@ pub(super) fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<SightGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HintGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);
+    style_gizmo_group::<StatusRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    config_store.config_mut::<StatusRingGizmos>().0.line.width = STATUS_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<CameraGizmos>(&mut config_store, GizmoLineStyle::Solid);
@@ -248,25 +265,123 @@ fn draw_untracked_hint_ring(
     elapsed_seconds: f32,
     color: Color,
 ) {
-    const DASHES: usize = 8;
-    const DASH_SHARE_OF_PERIOD: f32 = 0.6;
-    const SEGMENTS_PER_DASH: usize = 6;
+    const DASHES_PER_TURN: usize = 8;
     const RADIANS_PER_SECOND: f32 = 0.8;
-    let dash_period = TAU / DASHES as f32;
-    let remaining_angle = TAU * fraction_remaining;
-    let rotation = elapsed_seconds * RADIANS_PER_SECOND;
-    for dash in 0..DASHES {
+    draw_dashed_ellipse_arc(
+        gizmos,
+        center,
+        HINT_RING_HALF_SIZE,
+        elapsed_seconds * RADIANS_PER_SECOND,
+        TAU * fraction_remaining,
+        DASHES_PER_TURN,
+        color,
+    );
+}
+
+/// Draws a ring under each character with a brain in its motion's color: dashed while the motion
+/// is continuously scored, and solid while committed. Running counterclockwise from its front, the
+/// ring is bright for the share of its action sources' longest cooldown that has passed and faint
+/// for the share left. A white tick across its front marks a use in progress.
+pub(super) fn draw_status_rings(
+    mut gizmos: Gizmos<StatusRingGizmos>,
+    characters: Query<(Entity, &Transform, &Brain)>,
+    actions: ActionStatus,
+    selection: Selection,
+) {
+    const FRONT_ANGLE: f32 = -FRAC_PI_2;
+    const DASHES_PER_TURN: usize = 12;
+    const IN_USE_TICK_HALF_LENGTH: f32 = 5.0;
+    for (character, transform, brain) in &characters {
+        let emphasis = selection.emphasis(character);
+        let feet = feet_position(transform.translation.xy());
+        let color = brain.motion().map_or(GRAY, motion_color);
+        let ready_sweep = TAU * (1.0 - actions.longest_cooldown_fraction_remaining(character));
+        let is_committed =
+            brain
+                .motion_commit_policy()
+                .is_some_and(|commit_policy| match commit_policy {
+                    CommitPolicy::UntilFinished { .. } => true,
+                    CommitPolicy::ContinuouslyScored => false,
+                });
+        // The bright arc goes over the faint full ring, so their dashes line up.
+        for (sweep, arc_color) in [(TAU, color.dim), (ready_sweep, color.bright)] {
+            let arc_color = fade(arc_color, emphasis);
+            if is_committed {
+                draw_ellipse_arc(
+                    &mut gizmos,
+                    feet,
+                    STATUS_RING_HALF_SIZE,
+                    FRONT_ANGLE,
+                    sweep,
+                    arc_color,
+                );
+            } else {
+                draw_dashed_ellipse_arc(
+                    &mut gizmos,
+                    feet,
+                    STATUS_RING_HALF_SIZE,
+                    FRONT_ANGLE,
+                    sweep,
+                    DASHES_PER_TURN,
+                    arc_color,
+                );
+            }
+        }
+        if actions.is_using_any(character) {
+            let front = point_on_ellipse(feet, STATUS_RING_HALF_SIZE, FRONT_ANGLE);
+            gizmos.line_2d(
+                front + Vec2::Y * IN_USE_TICK_HALF_LENGTH,
+                front - Vec2::Y * IN_USE_TICK_HALF_LENGTH,
+                fade(Color::WHITE, emphasis),
+            );
+        }
+    }
+}
+
+fn draw_ellipse_arc<G: GizmoConfigGroup>(
+    gizmos: &mut Gizmos<G>,
+    center: Vec2,
+    half_size: Vec2,
+    start_angle: f32,
+    sweep: f32,
+    color: Color,
+) {
+    if sweep <= 0.0 {
+        return;
+    }
+    let segments = ((CIRCLE_RESOLUTION as f32 * sweep / TAU).ceil() as usize).max(1);
+    let arc_points = (0..=segments).map(|segment| {
+        let angle = start_angle + sweep * segment as f32 / segments as f32;
+        point_on_ellipse(center, half_size, angle)
+    });
+    gizmos.linestrip_2d(arc_points, color);
+}
+
+/// `dashes_per_turn` counts the dashes a full turn would hold.
+fn draw_dashed_ellipse_arc<G: GizmoConfigGroup>(
+    gizmos: &mut Gizmos<G>,
+    center: Vec2,
+    half_size: Vec2,
+    start_angle: f32,
+    sweep: f32,
+    dashes_per_turn: usize,
+    color: Color,
+) {
+    let dash_period = TAU / dashes_per_turn as f32;
+    for dash in 0..dashes_per_turn {
         let dash_start = dash as f32 * dash_period;
-        let dash_angle = (remaining_angle - dash_start).min(dash_period * DASH_SHARE_OF_PERIOD);
+        let dash_angle = (sweep - dash_start).min(dash_period * DASH_SHARE_OF_PERIOD);
         if dash_angle <= 0.0 {
             break;
         }
-        let dash_points = (0..=SEGMENTS_PER_DASH).map(|segment| {
-            let angle =
-                rotation + dash_start + dash_angle * segment as f32 / SEGMENTS_PER_DASH as f32;
-            point_on_ellipse(center, HINT_RING_HALF_SIZE, angle)
-        });
-        gizmos.linestrip_2d(dash_points, color);
+        draw_ellipse_arc(
+            gizmos,
+            center,
+            half_size,
+            start_angle + dash_start,
+            dash_angle,
+            color,
+        );
     }
 }
 

@@ -23,7 +23,9 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
-use self::gizmos::{HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos};
+use self::gizmos::{
+    HintGizmos, SelectionGizmos, SightGizmos, StatusRingGizmos, UntrackedHintGizmos,
+};
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
@@ -46,6 +48,7 @@ pub(super) fn plugin(app: &mut App) {
     .init_gizmo_group::<SightGizmos>()
     .init_gizmo_group::<HintGizmos>()
     .init_gizmo_group::<UntrackedHintGizmos>()
+    .init_gizmo_group::<StatusRingGizmos>()
     .init_gizmo_group::<SelectionGizmos>()
     .add_systems(Startup, gizmos::style_gizmo_groups)
     .configure_sets(
@@ -75,7 +78,9 @@ pub(super) fn plugin(app: &mut App) {
                 toggle::match_combat_controls_to_workbench,
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                gizmos::draw_status_rings.run_if(layer_is_shown(DebugLayer::Status)),
                 selection::draw_selection_rings,
+                hint_list::highlight_hovered_hint,
             )
                 .in_set(InGameSystems::HudOverlay),
             (

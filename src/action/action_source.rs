@@ -119,6 +119,13 @@ struct ActionHolderData {
 }
 
 impl ActionHolderDataItem<'_, '_> {
+    #[cfg(feature = "dev")]
+    fn equipped_sources(&self) -> impl Iterator<Item = Entity> {
+        [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+            .into_iter()
+            .filter_map(|equipment_slot| equipment_slot.equipped(self.mainhand, self.offhand))
+    }
+
     fn ability_sources(&self) -> impl Iterator<Item = Entity> {
         self.abilities.into_iter().flat_map(Abilities::iter)
     }
@@ -210,15 +217,13 @@ impl ActionStatus<'_, '_> {
     /// The largest share of a cooldown left among `holder`'s action sources; see
     /// [`Cooldown::fraction_remaining`].
     #[cfg(feature = "dev")]
-    pub fn longest_cooldown_fraction_remaining(&self, holder: Entity) -> f32 {
+    pub fn largest_cooldown_fraction_remaining(&self, holder: Entity) -> f32 {
         let Ok(holder) = self.holders.get(holder) else {
             return 0.0;
         };
         let now = self.time.elapsed_secs();
-        let equipped_sources = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
-            .into_iter()
-            .filter_map(|equipment_slot| equipment_slot.equipped(holder.mainhand, holder.offhand));
-        equipped_sources
+        holder
+            .equipped_sources()
             .chain(holder.ability_sources())
             .filter_map(|source| self.sources.get(source).ok())
             .map(|source| source.cooldown.fraction_remaining(now))

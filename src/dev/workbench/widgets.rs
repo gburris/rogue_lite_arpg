@@ -257,6 +257,18 @@ pub(super) fn set_text_if_changed<T: DerefMut<Target = String>>(text: &mut Mut<T
     }
 }
 
+/// Shows or hides a [`Node`], marking it changed only when that differs.
+pub(super) fn set_shown_if_changed(node: &mut Mut<Node>, is_shown: bool) {
+    let display = if is_shown {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if node.display != display {
+        node.display = display;
+    }
+}
+
 /// The name of `key` as a key hint shows it: `1` for `Digit1`, `A` for `KeyA`.
 pub(super) fn key_name(key: KeyCode) -> String {
     let debug_name = format!("{key:?}");

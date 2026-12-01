@@ -36,15 +36,23 @@ const CIRCLE_RESOLUTION: u32 = 64;
 /// Half the width and height of the ring at a hint, flattened to lie on the ground.
 const HINT_RING_HALF_SIZE: Vec2 = Vec2::new(12.0, 5.0);
 
-/// Half the width and height of the status ring under a character's feet.
-pub(super) const STATUS_RING_HALF_SIZE: Vec2 = Vec2::new(15.0, 6.0);
+/// Half the width and height of the activity ring under a character's feet.
+pub(super) const ACTIVITY_RING_HALF_SIZE: Vec2 = Vec2::new(15.0, 6.0);
 
-/// Width of the status rings' lines, in screen pixels: wider than other gizmos, since the rings
+/// Width of the activity rings' lines, in screen pixels: wider than other gizmos, since the rings
 /// are read at a glance across a crowd.
-const STATUS_RING_LINE_WIDTH: f32 = 3.0;
+const ACTIVITY_RING_LINE_WIDTH: f32 = 3.0;
 
 /// The share of each dash period that a dashed ring's dash fills.
 const DASH_SHARE_OF_PERIOD: f32 = 0.6;
+
+/// How a ring splits into dashes: `dashes_per_turn` in a full turn, each filling `dash_share` of
+/// its period, so a share of 1 draws a solid ring.
+#[derive(Clone, Copy, Debug)]
+struct DashPattern {
+    dashes_per_turn: usize,
+    dash_share: f32,
+}
 
 /// The gizmo group of the Sight layer.
 #[derive(GizmoConfigGroup, Default, Reflect)]
@@ -59,9 +67,9 @@ pub(super) struct HintGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 
-/// The gizmo group of the Status layer: the status rings under characters with a brain.
+/// The gizmo group of the Activity layer: the activity rings under characters with a brain.
 #[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct StatusRingGizmos;
+pub(super) struct ActivityRingGizmos;
 
 /// The gizmo group of the rings under the selected character and the hint whose row the pointer
 /// is over, drawn whatever the layers.
@@ -74,8 +82,8 @@ pub(super) fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<SightGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HintGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);
-    style_gizmo_group::<StatusRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
-    config_store.config_mut::<StatusRingGizmos>().0.line.width = STATUS_RING_LINE_WIDTH;
+    style_gizmo_group::<ActivityRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<CameraGizmos>(&mut config_store, GizmoLineStyle::Solid);
@@ -265,7 +273,10 @@ fn draw_untracked_hint_ring(
     elapsed_seconds: f32,
     color: Color,
 ) {
-    const DASHES_PER_TURN: usize = 8;
+    const DASHES: DashPattern = DashPattern {
+        dashes_per_turn: 8,
+        dash_share: DASH_SHARE_OF_PERIOD,
+    };
     const RADIANS_PER_SECOND: f32 = 0.8;
     draw_dashed_ellipse_arc(
         gizmos,
@@ -273,65 +284,56 @@ fn draw_untracked_hint_ring(
         HINT_RING_HALF_SIZE,
         elapsed_seconds * RADIANS_PER_SECOND,
         TAU * fraction_remaining,
-        DASHES_PER_TURN,
+        DASHES,
         color,
     );
 }
 
-/// Draws a ring under each character with a brain in its motion's color: dashed while the motion
-/// is continuously scored, and solid while committed. Running counterclockwise from its front, the
-/// ring is bright for the share of its action sources' longest cooldown that has passed and faint
-/// for the share left. A white tick across its front marks a use in progress.
-pub(super) fn draw_status_rings(
-    mut gizmos: Gizmos<StatusRingGizmos>,
+/// Draws a ring under each character with a brain in its motion's color: dashed while its
+/// behaviors are continuously scored, and solid while a committed behavior holds either slot.
+/// Counterclockwise from its bottom, the ring is bright, then faint for the largest share of a
+/// cooldown left among its action sources. Every action source counts, including a repeating one
+/// like the bat's breath; motion sources don't. A white tick across its bottom marks a use in
+/// progress.
+pub(super) fn draw_activity_rings(
+    mut gizmos: Gizmos<ActivityRingGizmos>,
     characters: Query<(Entity, &Transform, &Brain)>,
     actions: ActionStatus,
     selection: Selection,
 ) {
-    const FRONT_ANGLE: f32 = -FRAC_PI_2;
+    const BOTTOM_ANGLE: f32 = -FRAC_PI_2;
     const DASHES_PER_TURN: usize = 12;
     const IN_USE_TICK_HALF_LENGTH: f32 = 5.0;
     for (character, transform, brain) in &characters {
         let emphasis = selection.emphasis(character);
         let feet = feet_position(transform.translation.xy());
         let color = brain.motion().map_or(GRAY, motion_color);
-        let ready_sweep = TAU * (1.0 - actions.longest_cooldown_fraction_remaining(character));
-        let is_committed =
-            brain
-                .motion_commit_policy()
-                .is_some_and(|commit_policy| match commit_policy {
-                    CommitPolicy::UntilFinished { .. } => true,
-                    CommitPolicy::ContinuouslyScored => false,
-                });
+        let ready_sweep = TAU * (1.0 - actions.largest_cooldown_fraction_remaining(character));
+        let dashes = DashPattern {
+            dashes_per_turn: DASHES_PER_TURN,
+            dash_share: if brain.has_committed_behavior() {
+                1.0
+            } else {
+                DASH_SHARE_OF_PERIOD
+            },
+        };
         // The bright arc goes over the faint full ring, so their dashes line up.
         for (sweep, arc_color) in [(TAU, color.dim), (ready_sweep, color.bright)] {
-            let arc_color = fade(arc_color, emphasis);
-            if is_committed {
-                draw_ellipse_arc(
-                    &mut gizmos,
-                    feet,
-                    STATUS_RING_HALF_SIZE,
-                    FRONT_ANGLE,
-                    sweep,
-                    arc_color,
-                );
-            } else {
-                draw_dashed_ellipse_arc(
-                    &mut gizmos,
-                    feet,
-                    STATUS_RING_HALF_SIZE,
-                    FRONT_ANGLE,
-                    sweep,
-                    DASHES_PER_TURN,
-                    arc_color,
-                );
-            }
+            draw_dashed_ellipse_arc(
+                &mut gizmos,
+                feet,
+                ACTIVITY_RING_HALF_SIZE,
+                BOTTOM_ANGLE,
+                sweep,
+                dashes,
+                fade(arc_color, emphasis),
+            );
         }
         if actions.is_using_any(character) {
-            let front = point_on_ellipse(feet, STATUS_RING_HALF_SIZE, FRONT_ANGLE);
+            let bottom = point_on_ellipse(feet, ACTIVITY_RING_HALF_SIZE, BOTTOM_ANGLE);
             gizmos.line_2d(
-                front + Vec2::Y * IN_USE_TICK_HALF_LENGTH,
-                front - Vec2::Y * IN_USE_TICK_HALF_LENGTH,
+                bottom + Vec2::Y * IN_USE_TICK_HALF_LENGTH,
+                bottom - Vec2::Y * IN_USE_TICK_HALF_LENGTH,
                 fade(Color::WHITE, emphasis),
             );
         }
@@ -357,20 +359,19 @@ fn draw_ellipse_arc<G: GizmoConfigGroup>(
     gizmos.linestrip_2d(arc_points, color);
 }
 
-/// `dashes_per_turn` counts the dashes a full turn would hold.
 fn draw_dashed_ellipse_arc<G: GizmoConfigGroup>(
     gizmos: &mut Gizmos<G>,
     center: Vec2,
     half_size: Vec2,
     start_angle: f32,
     sweep: f32,
-    dashes_per_turn: usize,
+    dashes: DashPattern,
     color: Color,
 ) {
-    let dash_period = TAU / dashes_per_turn as f32;
-    for dash in 0..dashes_per_turn {
+    let dash_period = TAU / dashes.dashes_per_turn as f32;
+    for dash in 0..dashes.dashes_per_turn {
         let dash_start = dash as f32 * dash_period;
-        let dash_angle = (sweep - dash_start).min(dash_period * DASH_SHARE_OF_PERIOD);
+        let dash_angle = (sweep - dash_start).min(dash_period * dashes.dash_share);
         if dash_angle <= 0.0 {
             break;
         }

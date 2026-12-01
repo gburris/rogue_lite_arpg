@@ -6,10 +6,11 @@ use bevy::prelude::*;
 use super::collapsible::{
     CollapsibleBody, Expansion, collapsible_chevron, collapsible_header, collapsible_section,
 };
-use super::colors::{AMBER, BLUE, ORANGE};
+use super::colors::{BLUE, ORANGE};
 use super::inspector::Inspector;
 use super::widgets::{
-    Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_text_if_changed,
+    Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
+    set_text_if_changed,
 };
 use crate::prelude::*;
 
@@ -37,7 +38,7 @@ pub(super) struct BehaviorRow {
     index: usize,
 }
 
-/// The gold end of a score bar: the part of the score that momentum added.
+/// The white end of a score bar: the part of the score that momentum added.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct MomentumBonus;
 
@@ -67,9 +68,7 @@ struct BehaviorRowSummary<'a> {
 impl BehaviorRowSummary<'_> {
     /// The behavior's last score, or `None` while unscored or skipped.
     fn score(self) -> Option<f32> {
-        self.explanation
-            .filter(|explanation| explanation.skipped.is_none())
-            .and_then(|explanation| explanation.score)
+        self.explanation.and_then(|explanation| explanation.score)
     }
 }
 
@@ -167,14 +166,7 @@ pub(super) fn refresh_behavior_list(
             {
                 let (value, color) = describe_row_text(row_text, summary);
                 if row_text == BehaviorRowText::Note {
-                    let display = if value.is_empty() {
-                        Display::None
-                    } else {
-                        Display::Flex
-                    };
-                    if node.display != display {
-                        node.display = display;
-                    }
+                    set_shown_if_changed(&mut node, !value.is_empty());
                 }
                 set_text_if_changed(&mut text, &value);
                 text_color.set_if_neq(TextColor(color));
@@ -187,7 +179,6 @@ fn read_bar_scale(score_trace: Option<&ScoreTrace>) -> f32 {
     let highest_score = score_trace
         .into_iter()
         .flat_map(|score_trace| &score_trace.behavior_explanations)
-        .filter(|explanation| explanation.skipped.is_none())
         .filter_map(|explanation| explanation.score)
         .fold(0.0, f32::max);
     if highest_score > 0.0 {
@@ -202,18 +193,15 @@ fn place_momentum_bonus(bonus_node: &mut Mut<Node>, summary: BehaviorRowSummary,
         .explanation
         .map_or(1.0, |explanation| explanation.momentum);
     let bar_end = summary.score().unwrap_or(0.0) / bar_scale;
+    let is_shown = momentum > 1.0 && bar_end > 0.0;
+    set_shown_if_changed(bonus_node, is_shown);
+    if !is_shown {
+        return;
+    }
     let bonus_start = bar_end / momentum;
-    let (display, left, width) = if momentum > 1.0 && bar_end > 0.0 {
-        (
-            Display::Flex,
-            percent(bonus_start * 100.0),
-            percent((bar_end - bonus_start) * 100.0),
-        )
-    } else {
-        (Display::None, percent(0), percent(0))
-    };
-    if bonus_node.display != display || bonus_node.left != left || bonus_node.width != width {
-        bonus_node.display = display;
+    let left = percent(bonus_start * 100.0);
+    let width = percent((bar_end - bonus_start) * 100.0);
+    if bonus_node.left != left || bonus_node.width != width {
         bonus_node.left = left;
         bonus_node.width = width;
     }
@@ -307,7 +295,7 @@ fn momentum_bonus() -> impl Scene {
             position_type: PositionType::Absolute,
             height: percent(100),
         }
-        BackgroundColor({AMBER.bright})
+        BackgroundColor(Color::WHITE)
         Pickable::IGNORE
     }
 }

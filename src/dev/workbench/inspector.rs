@@ -12,7 +12,7 @@ use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
 use super::widgets::{
     Meter, Readout, dim_mono_text, meter, mono_font, mono_text, on_workbench_control_clicked,
-    readout, set_text_if_changed,
+    readout, set_shown_if_changed, set_text_if_changed,
 };
 use crate::prelude::*;
 
@@ -74,10 +74,20 @@ pub(super) enum StatusLine {
     Action,
 }
 
-/// The badge beside the motion slot that shows the interrupt tier of a committed motion, hidden
-/// while the motion is continuously scored.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct CommitBadge;
+/// The badge in a slot's status line that shows the interrupt tier of the committed behavior
+/// holding the slot, hidden while the slot is empty or its behavior continuously scored.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct CommitBadge {
+    status_line: StatusLine,
+}
+
+/// What a slot's status line shows of the behavior holding it.
+#[derive(Clone, Debug)]
+struct SlotSummary {
+    name: String,
+    age: String,
+    committed_tier: Option<u8>,
+}
 
 /// Shows the inspector for the selected character, replacing the one of a character no longer
 /// selected.
@@ -131,8 +141,8 @@ pub(super) fn match_score_trace_to_inspector(
     }
 }
 
-/// Refreshes the inspector's status line: health, what each slot holds and for how long, and
-/// whether the motion is committed.
+/// Refreshes the inspector's status line: health, what each slot holds and for how long, and the
+/// interrupt tier of a committed slot.
 pub(super) fn refresh_inspector_status(
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(Entity, &Brain, &Health), With<Inspector>>,
@@ -140,7 +150,7 @@ pub(super) fn refresh_inspector_status(
     mut readouts: Query<(&StatusLine, &mut Readout)>,
     mut meters: Query<&mut Meter, With<StatusLine>>,
     mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
-    mut commit_badges: Query<(&mut Text, &mut Node), With<CommitBadge>>,
+    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Node)>,
 ) {
     let (character, brain, health) = *inspected_character;
     let now = virtual_time.elapsed_secs();
@@ -156,8 +166,16 @@ pub(super) fn refresh_inspector_status(
             continue;
         };
         let age = format!("{:.1} s", now - started_at);
+        let committed_tier = behavior
+            .commit
+            .is_committed()
+            .then(|| behavior.commit.interrupt_tier());
         if let Some(motion) = behavior.motion {
-            motion_line = Some((motion.name().to_owned(), age.clone()));
+            motion_line = Some(SlotSummary {
+                name: motion.name().to_owned(),
+                age: age.clone(),
+                committed_tier,
+            });
         }
         if let Some(action) = behavior.action {
             let action_name = match action.key() {
@@ -167,7 +185,11 @@ pub(super) fn refresh_inspector_status(
                 Some(action_key) => action_key.to_string(),
                 None => "Idle".to_owned(),
             };
-            action_line = Some((action_name, age));
+            action_line = Some(SlotSummary {
+                name: action_name,
+                age,
+                committed_tier,
+            });
         }
     }
     let slot_line = |status_line: StatusLine| match status_line {
@@ -179,7 +201,7 @@ pub(super) fn refresh_inspector_status(
         let value = match status_line {
             StatusLine::Health => format!("{:.0} / {:.0}", health.hp, health.max_hp),
             StatusLine::Motion | StatusLine::Action => {
-                slot_line(status_line).map_or_else(|| "-".to_owned(), |(value, _)| value.clone())
+                slot_line(status_line).map_or_else(|| "-".to_owned(), |slot| slot.name.clone())
             }
         };
         readout.set_if_neq(Readout { value });
@@ -189,27 +211,18 @@ pub(super) fn refresh_inspector_status(
         meter.set_if_neq(Meter { fraction, ..*meter });
     }
     for (&status_line, mut age_text) in &mut age_texts {
-        let age = slot_line(status_line).map_or("", |(_, age)| age);
+        let age = slot_line(status_line).map_or("", |slot| &slot.age);
         set_text_if_changed(&mut age_text, age);
     }
-    let interrupt_tier = match brain.motion_commit_policy() {
-        Some(CommitPolicy::UntilFinished { interrupt_tier }) => Some(interrupt_tier),
-        Some(CommitPolicy::ContinuouslyScored) | None => None,
-    };
-    for (mut badge_text, mut badge_node) in &mut commit_badges {
-        let display = match interrupt_tier {
-            Some(interrupt_tier) => {
-                set_text_if_changed(
-                    &mut badge_text,
-                    &format!("committed · tier {interrupt_tier}"),
-                );
-                Display::Flex
-            }
-            None => Display::None,
-        };
-        if badge_node.display != display {
-            badge_node.display = display;
+    for (badge, mut badge_text, mut badge_node) in &mut commit_badges {
+        let committed_tier = slot_line(badge.status_line).and_then(|slot| slot.committed_tier);
+        if let Some(committed_tier) = committed_tier {
+            set_text_if_changed(
+                &mut badge_text,
+                &format!("committed · tier {committed_tier}"),
+            );
         }
+        set_shown_if_changed(&mut badge_node, committed_tier.is_some());
     }
 }
 
@@ -282,7 +295,7 @@ fn inspector_panel(
                     row_gap: px(2),
                 }
                 Children [
-                    @motion_slot_readout()
+                    @slot_readout("motion", StatusLine::Motion)
                     --
                     @slot_readout("action", StatusLine::Action)
                 ]
@@ -302,11 +315,14 @@ fn status_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
     }
 }
 
-/// A slot's readout, with how long the slot has held its behavior on the right.
+/// A slot's readout with its [`CommitBadge`], and on the right how long the slot has held its
+/// behavior.
 fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
     bsn! {
         @status_readout(name, status_line)
         Children [
+            @commit_badge(status_line)
+            --
             @flex_spacer()
             --
             @dim_mono_text(size::EXTRA_SMALL_FONT)
@@ -315,26 +331,18 @@ fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
     }
 }
 
-fn motion_slot_readout() -> impl Scene {
+fn commit_badge(status_line: StatusLine) -> impl Scene {
     bsn! {
-        @status_readout("motion", StatusLine::Motion)
-        Children [
-            @mono_text(size::EXTRA_SMALL_FONT)
-            CommitBadge
-            Node {
-                display: Display::None,
-                margin: UiRect::left(px(4)),
-                padding: UiRect::horizontal(px(4)),
-                border: px(1),
-                border_radius: BorderRadius::all(px(3)),
-            }
-            BorderColor::all({ORANGE.dim})
-            TextColor({ORANGE.bright})
-            --
-            @flex_spacer()
-            --
-            @dim_mono_text(size::EXTRA_SMALL_FONT)
-            ~{StatusLine::Motion}
-        ]
+        @mono_text(size::EXTRA_SMALL_FONT)
+        ~{CommitBadge { status_line }}
+        Node {
+            display: Display::None,
+            margin: UiRect::left(px(4)),
+            padding: UiRect::horizontal(px(4)),
+            border: px(1),
+            border_radius: BorderRadius::all(px(3)),
+        }
+        BorderColor::all({ORANGE.dim})
+        TextColor({ORANGE.bright})
     }
 }

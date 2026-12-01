@@ -21,9 +21,8 @@ pub(super) use self::considerations::{
 pub use self::considerations::{Action, BrainDefinition};
 pub use self::decide::ScoreTrace;
 use self::decide::{RunningBehavior, schedule_first_decision};
-pub use self::engine::CommitPolicy;
-pub(super) use self::engine::Curve;
 use self::engine::{Availability, validate_brain};
+pub(super) use self::engine::{CommitPolicy, Curve};
 pub(super) use self::inputs::ConsiderationInput;
 use self::inputs::DecisionInputs;
 use super::motion::{
@@ -90,11 +89,12 @@ impl Brain {
         })
     }
 
-    /// How firmly the behavior in the motion slot holds it; `None` while the slot is empty.
+    /// Whether a committed behavior holds either slot.
     #[cfg(feature = "dev")]
-    pub fn motion_commit_policy(&self) -> Option<CommitPolicy> {
-        self.current_motion_behavior()
-            .map(|(running, _)| self.definition_of_running_behavior(running).commit)
+    pub fn has_committed_behavior(&self) -> bool {
+        self.running_behaviors
+            .iter()
+            .any(|running| running.committed)
     }
 
     fn definition_of_running_behavior(&self, running: RunningBehavior) -> Behavior {
@@ -119,7 +119,7 @@ impl Brain {
     /// Whether behavior `index` may start now: its motion and action can run (see
     /// [`DecisionInputs::can_run_motion`] and [`DecisionInputs::can_run_action`]), it suits its
     /// commit policy (see [`Behavior::suits_commit_policy`]), and it is not in a start roll retry
-    /// delay. A behavior that fails both is `Unavailable`, the reason that outlasts the delay.
+    /// delay. When both fail, it reports `Unavailable`, since that outlasts the delay.
     fn availability(&self, index: usize, inputs: &DecisionInputs) -> Availability {
         let behavior = &self.definition.behaviors[index];
         let motion_can_run = behavior.motion.is_none_or(|key| inputs.can_run_motion(key));

@@ -28,13 +28,14 @@ impl SkipReason {
         match self {
             Self::SlotCommitted => "slot committed",
             Self::RunningCommitted => "running committed",
-            Self::StartRollWaiting => "start roll wait",
+            Self::StartRollWaiting => "missed start roll",
             Self::Unavailable => "unavailable",
         }
     }
 }
 
-/// Whether a behavior may start now, as the game answers it; anything but `Ready` skips it.
+/// Whether a behavior may start now: the game says whether it can run, and the brain whether it
+/// is waiting out a missed start roll. Anything but `Ready` skips it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Availability {
     Ready,
@@ -45,8 +46,8 @@ pub enum Availability {
 /// Scores every behavior not skipped (see [`SkipReason`]), then takes them
 /// from the highest score down while their slots are free; ties go to the
 /// earlier behavior. A `false` from `start` drops a winner for the next best.
-/// `read` answers each consideration's input and `availability` whether the behavior at an index
-/// may start now. Behavior ids, taken and returned, are indices into
+/// `read` answers each consideration's input, and `availability` says whether the behavior at an
+/// index may start now. Behavior ids, taken and returned, are indices into
 /// `definition.behaviors`.
 pub(in crate::character::brain) fn assign_behaviors_to_slots<V: BrainVocabulary>(
     definition: &BrainDefinition<V>,

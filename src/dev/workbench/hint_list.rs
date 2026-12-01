@@ -11,8 +11,8 @@ use super::selection::draw_selection_ring;
 use super::widgets::{dim_label, dim_mono_text, dot, plain_text, set_text_if_changed};
 use crate::prelude::*;
 
-/// Alpha of the highlight behind the hint row under the pointer.
-const HOVERED_ROW_ALPHA: f32 = 0.18;
+/// The neutral wash behind the hint row under the pointer, unlike the blue of a running behavior.
+const HOVERED_ROW_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
 
 /// The rows of the inspector's hint list.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -46,7 +46,7 @@ pub(super) struct HintDot;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum HintRowText {
     SubjectAndDistance,
-    Status,
+    Tracking,
 }
 
 /// The hint section's status: how many hints the inspected character holds.
@@ -58,7 +58,7 @@ pub(super) struct HintCount;
 struct HintRowSummary {
     hint: Entity,
     subject_and_distance: String,
-    status: String,
+    tracking: String,
     is_tracked: bool,
 }
 
@@ -83,7 +83,7 @@ pub(super) fn refresh_hint_list(
                 |_| format!("#{}", hint.subject()),
                 |subject| subject.display_name(),
             );
-            let status = match hint.lifespan() {
+            let tracking = match hint.lifespan() {
                 None if hint.is_in_sight() => "in sight".to_owned(),
                 None if hint.is_recently_hit() => "recently hit".to_owned(),
                 None => "tracked".to_owned(),
@@ -92,7 +92,7 @@ pub(super) fn refresh_hint_list(
             HintRowSummary {
                 hint: hint.entity(),
                 subject_and_distance: format!("{subject_name} · {:.0} px", hint.distance()),
-                status,
+                tracking,
                 is_tracked: hint.is_tracked(),
             }
         })
@@ -135,7 +135,7 @@ pub(super) fn refresh_hint_list(
             } else if let Ok((&row_text, mut text)) = row_texts.get_mut(row_part) {
                 let value = match row_text {
                     HintRowText::SubjectAndDistance => &hint_summary.subject_and_distance,
-                    HintRowText::Status => &hint_summary.status,
+                    HintRowText::Tracking => &hint_summary.tracking,
                 };
                 set_text_if_changed(&mut text, value);
             }
@@ -164,34 +164,36 @@ pub(super) fn hint_section() -> impl Scene {
 pub(super) fn highlight_hovered_hint(
     mut gizmos: Gizmos<SelectionGizmos>,
     mut hint_rows: Query<(&Hovered, Option<&HintRowOf>, &mut BackgroundColor), With<HintRow>>,
-    inspected_characters: Query<(Entity, &Transform), With<Inspector>>,
+    inspected_character: Single<(Entity, &Transform), With<Inspector>>,
     known_targets: KnownTargets,
 ) {
+    let (character, transform) = *inspected_character;
     for (hovered, hint_row_of, mut background) in &mut hint_rows {
         let row_color = if hovered.get() {
-            BLUE.bright.with_alpha(HOVERED_ROW_ALPHA)
+            HOVERED_ROW_COLOR
         } else {
             Color::NONE
         };
         background.set_if_neq(BackgroundColor(row_color));
-        let Some(hint_row_of) = hint_row_of.filter(|_| hovered.get()) else {
+        if !hovered.get() {
+            continue;
+        }
+        let Some(hint_row_of) = hint_row_of else {
             continue;
         };
-        for (character, transform) in &inspected_characters {
-            let Some(hint) = known_targets
-                .hints(character)
-                .find(|hint| hint.entity() == hint_row_of.hint)
-            else {
-                continue;
-            };
-            let hint_feet = feet_position(hint.believed_position());
-            draw_selection_ring(&mut gizmos, hint_feet);
-            gizmos.line_2d(
-                feet_position(transform.translation.xy()),
-                hint_feet,
-                BLUE.base,
-            );
-        }
+        let Some(hint) = known_targets
+            .hints(character)
+            .find(|hint| hint.entity() == hint_row_of.hint)
+        else {
+            continue;
+        };
+        let hint_feet = feet_position(hint.believed_position());
+        draw_selection_ring(&mut gizmos, hint_feet);
+        gizmos.line_2d(
+            feet_position(transform.translation.xy()),
+            hint_feet,
+            BLUE.base,
+        );
     }
 }
 
@@ -228,8 +230,8 @@ fn hint_row(list: Entity, hint_summary: HintRowSummary) -> impl Scene {
             @flex_spacer()
             --
             @dim_mono_text(size::EXTRA_SMALL_FONT)
-            ~{HintRowText::Status}
-            Text({hint_summary.status})
+            ~{HintRowText::Tracking}
+            Text({hint_summary.tracking})
         ]
     }
 }

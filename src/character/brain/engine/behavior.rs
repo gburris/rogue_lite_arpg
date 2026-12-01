@@ -27,7 +27,7 @@ pub struct Behavior<V: BrainVocabulary> {
     pub name: &'static str,
     pub motion: Option<V::Motion>,
     pub action: Option<V::Action>,
-    pub(in crate::character::brain) commit: CommitPolicy,
+    pub commit: CommitPolicy,
     pub(in crate::character::brain) weight: f32,
     pub(in crate::character::brain) considerations: &'static [Consideration<V>],
     pub(in crate::character::brain) start_chance: Option<StartChance>,
@@ -93,13 +93,14 @@ pub enum CommitPolicy {
 }
 
 impl CommitPolicy {
-    pub(in crate::character::brain) const fn is_committed(self) -> bool {
+    /// Whether a behavior with this policy holds its slots until it finishes.
+    pub const fn is_committed(self) -> bool {
         matches!(self, Self::UntilFinished { .. })
     }
 
     /// The tier a holder must be outranked by to lose its slots; 0 for a continuously scored
     /// behavior.
-    pub(super) const fn interrupt_tier(self) -> u8 {
+    pub const fn interrupt_tier(self) -> u8 {
         match self {
             Self::UntilFinished { interrupt_tier } => interrupt_tier,
             Self::ContinuouslyScored => 0,

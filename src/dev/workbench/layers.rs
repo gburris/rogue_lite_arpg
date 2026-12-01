@@ -144,9 +144,9 @@ pub(super) fn layer_panel() -> impl Scene {
     let layer_checkboxes: Vec<_> = DebugLayer::ALL.into_iter().map(layer_checkbox).collect();
     bsn! {
         Node {
-            width: px(180.0),
+            width: px(180),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8.0),
+            row_gap: px(8),
         }
         Children [
             @collapsible_panel("Layers", layer_checkboxes)

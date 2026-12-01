@@ -1,12 +1,11 @@
 use bevy::feathers::constants::size;
 use bevy::feathers::containers::flex_spacer;
-use bevy::feathers::display::label_dim;
 use bevy::prelude::*;
 
 use super::collapsible::{Expansion, collapsible_section};
 use super::colors::RED;
-use super::inspector::Inspector;
-use super::widgets::{TextTone, dot, mono_text, plain_text, set_text_if_changed};
+use super::inspector::{CharacterNameData, Inspector};
+use super::widgets::{dim_label, dim_mono_text, dot, plain_text, set_text_if_changed};
 use crate::prelude::*;
 
 /// The rows of the inspector's hint list.
@@ -50,7 +49,7 @@ pub(super) fn refresh_hint_list(
     inspected_character: Single<Entity, With<Inspector>>,
     hint_list: Single<(Entity, Option<&Children>), With<HintList>>,
     known_targets: KnownTargets,
-    subjects: Query<(Has<Player>, Option<&EnemyKind>)>,
+    subjects: Query<CharacterNameData>,
     children: Query<&Children>,
     hint_rows: Query<(), With<HintRow>>,
     no_hints_rows: Query<(), With<NoHintsRow>>,
@@ -61,16 +60,15 @@ pub(super) fn refresh_hint_list(
     let hint_summaries: Vec<HintRowSummary> = known_targets
         .hints(*inspected_character)
         .map(|hint| {
-            let subject_name = match subjects.get(hint.subject()) {
-                Ok((true, _)) => "Player".to_owned(),
-                Ok((false, Some(kind))) => kind.to_string(),
-                _ => format!("#{}", hint.subject()),
-            };
+            let subject_name = subjects.get(hint.subject()).map_or_else(
+                |_| format!("#{}", hint.subject()),
+                |subject| subject.display_name(),
+            );
             let status = match hint.lifespan() {
                 None if hint.is_in_sight() => "in sight".to_owned(),
-                None if hint.is_recently_hit() => "hit".to_owned(),
+                None if hint.is_recently_hit() => "recently hit".to_owned(),
                 None => "tracked".to_owned(),
-                Some(lifespan) => format!("forget in {:.1} s", lifespan.remaining_secs()),
+                Some(lifespan) => format!("forgets in {:.1} s", lifespan.remaining_secs()),
             };
             HintRowSummary {
                 subject_and_distance: format!("{subject_name} · {:.0} px", hint.distance()),
@@ -160,10 +158,9 @@ fn hint_row(list: Entity, hint_summary: HintRowSummary) -> impl Scene {
             --
             @flex_spacer()
             --
-            @mono_text(size::EXTRA_SMALL_FONT)
+            @dim_mono_text(size::EXTRA_SMALL_FONT)
             ~{HintRowText::Status}
             Text({hint_summary.status})
-            TextColor({TextTone::Dim.color()})
         ]
     }
 }
@@ -176,10 +173,7 @@ fn no_hints_row(list: Entity) -> impl Scene {
             padding: UiRect::horizontal(px(4)),
         }
         Children [
-            @label_dim("Knows of nothing.")
-            TextFont {
-                font_size: size::SMALL_FONT,
-            }
+            @dim_label("Knows of nothing.", size::SMALL_FONT)
         ]
     }
 }

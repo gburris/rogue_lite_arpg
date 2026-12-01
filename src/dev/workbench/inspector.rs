@@ -1,3 +1,4 @@
+use bevy::ecs::query::QueryData;
 use bevy::feathers::constants::{icons, size};
 use bevy::feathers::containers::{flex_spacer, pane, pane_body, pane_header};
 use bevy::feathers::controls::{ButtonVariant, FeathersToolButton};
@@ -10,7 +11,7 @@ use super::colors::{RED, awareness_dot};
 use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
 use super::widgets::{
-    Meter, Readout, TextTone, meter, mono_font, mono_text, on_workbench_control_clicked, readout,
+    Meter, Readout, dim_mono_text, meter, mono_font, on_workbench_control_clicked, readout,
     set_text_if_changed,
 };
 use crate::prelude::*;
@@ -41,6 +42,29 @@ pub(super) struct Inspector(Entity);
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct TracedForInspector;
 
+/// What the workbench reads to name a character; see [`CharacterNameDataItem::display_name`].
+#[derive(QueryData)]
+pub(super) struct CharacterNameData {
+    entity: Entity,
+    is_player: Has<Player>,
+    enemy_kind: Option<&'static EnemyKind>,
+    name: Option<&'static Name>,
+}
+
+impl CharacterNameDataItem<'_, '_> {
+    /// "Player", the enemy kind, the character's [`Name`], or failing those its entity id.
+    pub(super) fn display_name(&self) -> String {
+        if self.is_player {
+            return "Player".to_owned();
+        }
+        match (self.enemy_kind, self.name) {
+            (Some(enemy_kind), _) => enemy_kind.to_string(),
+            (None, Some(name)) => name.to_string(),
+            (None, None) => format!("#{}", self.entity),
+        }
+    }
+}
+
 /// Marks the parts of the inspector's status line that show this: its [`Readout`], and the
 /// health [`Meter`] or the text saying how long a slot has held its behavior.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,13 +80,7 @@ pub(super) fn match_inspector_to_selection(
     mut commands: Commands,
     docks: Query<Entity, With<InspectorDock>>,
     selected_characters: Query<
-        (
-            Entity,
-            &Brain,
-            Option<&EnemyKind>,
-            Option<&Name>,
-            Has<Inspector>,
-        ),
+        (CharacterNameData, &Brain, Has<Inspector>),
         With<SelectedCharacter>,
     >,
     inspectors: Query<(Entity, &InspectorOf)>,
@@ -72,18 +90,21 @@ pub(super) fn match_inspector_to_selection(
     };
     let selected_character = selected_characters.iter().next();
     for (inspector, inspector_of) in &inspectors {
-        if selected_character.is_none_or(|(character, ..)| character != inspector_of.character) {
+        if selected_character
+            .as_ref()
+            .is_none_or(|(character_name, ..)| character_name.entity != inspector_of.character)
+        {
             commands.entity(inspector).despawn();
         }
     }
-    if let Some((character, brain, enemy_kind, name, false)) = selected_character {
-        let title = match (enemy_kind, name) {
-            (Some(enemy_kind), _) => enemy_kind.to_string(),
-            (None, Some(name)) => name.to_string(),
-            (None, None) => "Character".to_owned(),
-        };
+    if let Some((character_name, brain, false)) = selected_character {
         let behavior_count = brain.definition().behaviors.len();
-        commands.spawn_scene(inspector_panel(dock, character, title, behavior_count));
+        commands.spawn_scene(inspector_panel(
+            dock,
+            character_name.entity,
+            character_name.display_name(),
+            behavior_count,
+        ));
     }
 }
 
@@ -262,9 +283,8 @@ fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
         Children [
             @flex_spacer()
             --
-            @mono_text(size::EXTRA_SMALL_FONT)
+            @dim_mono_text(size::EXTRA_SMALL_FONT)
             ~{status_line}
-            TextColor({TextTone::Dim.color()})
         ]
     }
 }

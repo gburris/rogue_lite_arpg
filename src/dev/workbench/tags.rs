@@ -86,7 +86,7 @@ pub(super) fn refresh_enemy_tags(
     known_targets: KnownTargets,
     actions: ActionStatus,
     selection: Selection,
-    tag_parts: Query<&Children>,
+    children: Query<&Children>,
     mut summary_spans: Query<(&SummarySpan, &mut TextSpan, &mut TextColor)>,
     mut text_buffer: Local<String>,
     mut action_name_buffer: Local<String>,
@@ -130,8 +130,9 @@ pub(super) fn refresh_enemy_tags(
             action_name_width: measure_longest_action_name(brain, &mut action_name_buffer),
             target_distance: known_targets.target(enemy).map(|target| target.distance()),
         };
-        for part in tag_parts.iter_descendants(tag) {
-            if let Ok((&summary_span, mut text_span, mut text_color)) = summary_spans.get_mut(part)
+        for tag_part in children.iter_descendants(tag) {
+            if let Ok((&summary_span, mut text_span, mut text_color)) =
+                summary_spans.get_mut(tag_part)
             {
                 text_buffer.clear();
                 let tone = write_summary_span(&mut text_buffer, summary_span, summary);

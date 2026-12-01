@@ -94,12 +94,12 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
         DespawnOnExit::<AppState>(AppState::Playing)
         Node {
             position_type: PositionType::Absolute,
-            width: percent(100.0),
-            height: percent(100.0),
+            width: percent(100),
+            height: percent(100),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::FlexStart,
-            row_gap: px(8.0),
-            padding: UiRect::all(px(8.0)),
+            row_gap: px(8),
+            padding: UiRect::all(px(8)),
         }
         Pickable::IGNORE
         // Above the game's HUD, whose roots share global z-index 0, and below the menus.
@@ -108,7 +108,7 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             @top_bar(diagnostic_paths)
             --
             Node {
-                width: percent(100.0),
+                width: percent(100),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::FlexStart,
             }

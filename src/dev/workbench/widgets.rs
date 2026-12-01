@@ -132,10 +132,7 @@ pub(super) fn key_hint_checkbox(name: &'static str, key: impl Into<String>) -> i
 /// The key that does what a control does, small and dimmed beside its name.
 pub(super) fn key_hint(key: impl Into<String>) -> impl Scene {
     bsn! {
-        @label_dim(key)
-        TextFont {
-            font_size: size::SMALL_FONT,
-        }
+        @dim_label(key, size::SMALL_FONT)
         Node {
             margin: UiRect::left(KEY_HINT_GAP),
         }
@@ -152,10 +149,7 @@ pub(super) fn readout(name: impl Into<String>, font_size: FontSize, name_width: 
             column_gap: px(4),
         }
         Children [
-            @label_dim(name)
-            TextFont {
-                font_size: font_size,
-            }
+            @dim_label(name, font_size)
             Node {
                 min_width: name_width,
             }
@@ -222,6 +216,24 @@ pub(super) fn mono_text(font_size: FontSize) -> impl Scene {
         @mono_font(font_size)
         TextColor({TextTone::Main.color()})
         Pickable::IGNORE
+    }
+}
+
+/// Empty monospace text in the [`TextTone::Dim`] color, filled in by a system.
+pub(super) fn dim_mono_text(font_size: FontSize) -> impl Scene {
+    bsn! {
+        @mono_text(font_size)
+        TextColor({TextTone::Dim.color()})
+    }
+}
+
+/// Fixed text in feathers' dimmed label style at `font_size`.
+pub(super) fn dim_label(text: impl Into<String>, font_size: FontSize) -> impl Scene {
+    bsn! {
+        @label_dim(text)
+        TextFont {
+            font_size: font_size,
+        }
     }
 }
 

@@ -1,12 +1,12 @@
 use bevy::feathers::constants::{icons, size};
 use bevy::feathers::containers::{flex_spacer, pane, pane_body, pane_header};
-use bevy::feathers::display::{caption, icon, label_dim};
+use bevy::feathers::display::{caption, icon};
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::picking::cursor::EntityCursor;
 use bevy::prelude::*;
 use bevy::window::SystemCursorIcon;
 
-use super::widgets::{CORNER_RADIUS, TextTone, mono_text};
+use super::widgets::{CORNER_RADIUS, dim_label, dim_mono_text};
 
 const CHEVRON_SIZE: Val = Val::Px(12.0);
 
@@ -99,15 +99,11 @@ pub(super) fn collapsible_section(
             Children [
                 @collapsible_chevron(expansion)
                 --
-                @label_dim(title)
-                TextFont {
-                    font_size: size::EXTRA_SMALL_FONT,
-                }
+                @dim_label(title, size::EXTRA_SMALL_FONT)
                 --
                 @flex_spacer()
                 --
-                @mono_text(size::EXTRA_SMALL_FONT)
-                TextColor({TextTone::Dim.color()})
+                @dim_mono_text(size::EXTRA_SMALL_FONT)
                 @{status}
             ]
             --

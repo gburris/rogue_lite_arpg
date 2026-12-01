@@ -8,7 +8,9 @@ use super::collapsible::{
 };
 use super::colors::{BLUE, ORANGE};
 use super::inspector::Inspector;
-use super::widgets::{Meter, TextTone, meter, mono_text, plain_text, set_text_if_changed};
+use super::widgets::{
+    Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_text_if_changed,
+};
 use crate::prelude::*;
 
 const SCORE_BAR_WIDTH: Val = Val::Px(64.0);
@@ -245,9 +247,8 @@ fn behavior_row(index: usize) -> impl Scene {
             }
             BorderColor::all(BLUE.dim)
             Children [
-                @mono_text(size::EXTRA_SMALL_FONT)
+                @dim_mono_text(size::EXTRA_SMALL_FONT)
                 ~{BehaviorRowText::Considerations}
-                TextColor({TextTone::Dim.color()})
             ]
         ]
     }

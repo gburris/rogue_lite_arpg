@@ -10,17 +10,24 @@ use crate::prelude::*;
 
 #[derive(Deserialize)]
 struct TeleportParams {
+    entity: u64,
     position: Vec2,
 }
 
-pub(super) fn teleport_player(
+pub(super) fn teleport(
     In(params): In<Option<Value>>,
     mut commands: Commands,
-    player: Single<Entity, With<Player>>,
+    characters: Query<(), With<Character>>,
 ) -> BrpResult {
-    let TeleportParams { position } = parse_params(params)?;
+    let TeleportParams { entity, position } = parse_params(params)?;
 
-    sandbox::teleport_character(&mut commands, *player, position);
+    let character = parse_entity(entity)?;
+    if !characters.contains(character) {
+        return Err(invalid_params(format!(
+            "entity {entity} is not a character"
+        )));
+    }
+    sandbox::teleport_character(&mut commands, character, position);
 
     Ok(Value::Null)
 }

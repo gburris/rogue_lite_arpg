@@ -18,7 +18,7 @@ use crate::prelude::*;
 const SPAWN_REPEAT_INTERVAL: Duration = Duration::from_millis(300);
 
 /// The enemy kind a left click on the world places, chosen in the Spawn panel. While the workbench
-/// has one, clicks spawn enemies instead of selecting characters.
+/// has one, clicks spawn enemies instead of selecting or dragging characters.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct SpawnTool {
     kind: EnemyKind,

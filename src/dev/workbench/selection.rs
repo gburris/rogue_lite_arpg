@@ -1,15 +1,17 @@
 use bevy::ecs::system::SystemParam;
+use bevy::math::FloatOrd;
 use bevy::picking::hover::HoverMap;
-use bevy::picking::pointer::{PointerButton, PointerId, PointerInput};
+use bevy::picking::pointer::{PointerButton, PointerId, PointerInput, PointerLocation};
 use bevy::prelude::*;
 
 use super::Workbench;
 use super::colors::BLUE;
 use super::gizmos::{ACTIVITY_RING_HALF_SIZE, SelectionGizmos, feet_position};
 use super::toggle::is_pointer_over_workbench;
+use crate::dev::sandbox::teleport_character;
 use crate::prelude::*;
 
-/// How close a click must land to a character's center to select it, in world units.
+/// How close a press must land to a character's center to select or drag it, in world units.
 const SELECT_RADIUS: f32 = 24.0;
 
 /// How strongly the workbench draws a character's gizmos while another character is selected.
@@ -27,9 +29,19 @@ const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(
 /// Gap between the inner and outer ring under the selected character.
 const SELECTION_RING_SPACING: f32 = 3.0;
 
-/// Marks the character picked with a click, which stays selected until a click elsewhere.
+/// Marks the character with a brain picked with a press, which stays selected until a press on no
+/// character or on another character with a brain.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct SelectedCharacter;
+
+/// A character the mouse is dragging until the left button is released. It moves by the
+/// pointer's travel since the press rather than to the point under the pointer, so dragging the
+/// player doesn't chase the camera that follows them.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct DraggedCharacter {
+    pressed_position: Vec2,
+    pressed_pointer_position: Vec2,
+}
 
 /// Which character the workbench has selected, if any.
 #[derive(SystemParam)]
@@ -52,19 +64,20 @@ impl Selection<'_, '_> {
     }
 }
 
-/// On a click over the world, selects the character with a brain nearest the click, or clears
-/// the selection when the click lands on the selected character or on no character.
-pub(super) fn select_character_on_click(
+/// On a press over the world, starts dragging the living character nearest the press and selects
+/// it if it has a brain. A press on no character clears the selection.
+pub(super) fn select_and_drag_character_on_press(
     mut commands: Commands,
     mut pointer_inputs: MessageReader<PointerInput>,
     workbenches: Query<(), With<Workbench>>,
     hover_map: Res<HoverMap>,
     parents: Query<&ChildOf>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
-    characters: Query<(Entity, &Transform), With<Brain>>,
+    // Defeat removes `Brain`, so this leaves out corpses.
+    characters: Query<(Entity, &Transform, Has<Brain>), Or<(With<Brain>, With<Player>)>>,
     selected_characters: Query<Entity, With<SelectedCharacter>>,
 ) {
-    let Some(click_location) = pointer_inputs
+    let Some(press_location) = pointer_inputs
         .read()
         .filter(|pointer_input| {
             pointer_input.pointer_id == PointerId::Mouse
@@ -79,28 +92,83 @@ pub(super) fn select_character_on_click(
         return;
     }
     let (camera, camera_transform) = *camera;
-    let Ok(click_position) = camera.viewport_to_world_2d(camera_transform, click_location) else {
+    let Ok(press_position) = camera.viewport_to_world_2d(camera_transform, press_location) else {
         return;
     };
-    let clicked_character = characters
+    // A character with a brain wins over the player standing nearer, so an enemy in melee with
+    // the player can still be picked.
+    let pressed_character = characters
         .iter()
-        .map(|(character, transform)| {
-            (
-                character,
-                transform.translation.xy().distance(click_position),
-            )
-        })
-        .filter(|&(_, distance)| distance <= SELECT_RADIUS)
-        .min_by(|(_, distance), (_, other_distance)| distance.total_cmp(other_distance))
-        .map(|(character, _)| character)
-        .filter(|&character| !selected_characters.contains(character));
-    for selected_character in &selected_characters {
+        .map(|(character, transform, has_brain)| (character, transform.translation.xy(), has_brain))
+        .filter(|&(_, position, _)| position.distance(press_position) <= SELECT_RADIUS)
+        .min_by_key(|&(_, position, has_brain)| {
+            (!has_brain, FloatOrd(position.distance(press_position)))
+        });
+    let Some((character, position, has_brain)) = pressed_character else {
+        deselect_characters(&mut commands, &selected_characters);
+        return;
+    };
+    commands.entity(character).try_insert(DraggedCharacter {
+        pressed_position: position,
+        pressed_pointer_position: press_location,
+    });
+    if has_brain && !selected_characters.contains(character) {
+        deselect_characters(&mut commands, &selected_characters);
+        commands.entity(character).try_insert(SelectedCharacter);
+    }
+}
+
+fn deselect_characters(
+    commands: &mut Commands,
+    selected_characters: &Query<Entity, With<SelectedCharacter>>,
+) {
+    for selected_character in selected_characters {
         commands
             .entity(selected_character)
             .remove::<SelectedCharacter>();
     }
-    if let Some(character) = clicked_character {
-        commands.entity(character).insert(SelectedCharacter);
+}
+
+/// Keeps each [`DraggedCharacter`] where the pointer's travel puts it, and drops it once the left
+/// button is up.
+pub(super) fn drag_characters_with_pointer(
+    mut commands: Commands,
+    mouse_input: Res<ButtonInput<MouseButton>>,
+    pointers: Query<(&PointerId, &PointerLocation)>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    dragged_characters: Query<(Entity, &DraggedCharacter, &Transform)>,
+) {
+    if !mouse_input.pressed(MouseButton::Left) {
+        for (character, ..) in &dragged_characters {
+            commands.entity(character).remove::<DraggedCharacter>();
+        }
+        return;
+    }
+    let Some(pointer_position) = pointers
+        .iter()
+        .find(|(pointer_id, _)| **pointer_id == PointerId::Mouse)
+        .and_then(|(_, pointer_location)| pointer_location.location())
+        .map(|location| location.position)
+    else {
+        return;
+    };
+    let (camera, camera_transform) = *camera;
+    let Ok(pointer_world_position) =
+        camera.viewport_to_world_2d(camera_transform, pointer_position)
+    else {
+        return;
+    };
+    for (character, dragged_character, transform) in &dragged_characters {
+        let Ok(pressed_pointer_world_position) = camera
+            .viewport_to_world_2d(camera_transform, dragged_character.pressed_pointer_position)
+        else {
+            continue;
+        };
+        let target_position = dragged_character.pressed_position + pointer_world_position
+            - pressed_pointer_world_position;
+        if transform.translation.xy() != target_position {
+            teleport_character(&mut commands, character, target_position);
+        }
     }
 }
 

@@ -29,6 +29,7 @@ use self::gizmos::{
     ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
 };
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::selection::DraggedCharacter;
 use self::spawn_panel::SpawnTool;
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
@@ -74,9 +75,14 @@ pub(super) fn plugin(app: &mut App) {
                     gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
                 )
                     .chain(),
-                selection::select_character_on_click
-                    .run_if(any_with_component::<Workbench>)
-                    .run_if(not(any_with_component::<SpawnTool>)),
+                (
+                    selection::select_and_drag_character_on_press
+                        .run_if(any_with_component::<Workbench>)
+                        .run_if(not(any_with_component::<SpawnTool>)),
+                    selection::drag_characters_with_pointer
+                        .run_if(any_with_component::<DraggedCharacter>),
+                )
+                    .chain(),
                 spawn_panel::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
             )
                 .in_set(InGameSystems::PlayerInput),

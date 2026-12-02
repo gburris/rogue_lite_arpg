@@ -2,14 +2,16 @@ use bevy::prelude::*;
 
 use crate::prelude::*;
 
-/// Moves a character to a world position, keeping its z layer.
-#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+/// Moves a character to a world position, keeping its z layer. Does nothing if the character is
+/// gone by the time the command runs.
+#[cfg(feature = "dev")]
 pub(super) fn teleport_character(commands: &mut Commands, character: Entity, position: Vec2) {
     commands
         .entity(character)
-        .entry::<Transform>()
-        .and_modify(move |mut transform| {
-            transform.translation = position.extend(transform.translation.z);
+        .queue_silenced(move |mut character: EntityWorldMut| {
+            if let Some(mut transform) = character.get_mut::<Transform>() {
+                transform.translation = position.extend(transform.translation.z);
+            }
         });
 }
 

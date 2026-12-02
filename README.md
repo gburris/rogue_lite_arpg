@@ -468,7 +468,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F6 | Dev | Opens the next map recipe in file order with a new seed |
 | F7 | Dev | When paused, runs one frame of exactly one fixed step |
 | F10 | Native dev | Toggles player invincibility |
-| `` ` `` | Dev | Opens or closes the workbench: time controls, the `game/ai/...` counts, the Layers panel and the Spawn panel, whose chosen enemy kind a click places and a held drag places every 0.3 s |
+| `` ` `` | Dev | Opens or closes the workbench: time controls, the `game/ai/...` counts, the Layers panel and the Spawn panel, whose chosen enemy kind a click places and a held drag places every 0.3 s. Dragging any character, the player included, moves it |
 | 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Activity and Physics layers, which stay drawn while the workbench is closed. |
 | F11 | Native dev | Defeats all enemies |
 

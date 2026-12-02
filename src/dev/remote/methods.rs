@@ -191,10 +191,11 @@ fn add_input_methods(methods: GameMethods) -> GameMethods {
 fn add_setup_methods(methods: GameMethods) -> GameMethods {
     methods
         .method(
-            "game/teleport_player",
-            "{position}",
-            "Moves the player to a world position.",
-            setup::teleport_player,
+            "game/teleport",
+            "{entity, position}",
+            "Moves a character, the player included, to a world position. `entity` comes from \
+             game/snapshot.",
+            setup::teleport,
         )
         .method(
             "game/spawn_enemies",

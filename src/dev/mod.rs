@@ -14,6 +14,7 @@ mod hitch;
 mod hud;
 #[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
 mod remote;
+mod sandbox;
 #[cfg(feature = "dev")]
 mod schedule_dump;
 mod stress;

@@ -6,12 +6,10 @@
 
 use bevy::prelude::*;
 
+use super::sandbox::{arrange_on_ring, set_invincible, spawn_enemies};
 use crate::prelude::*;
 
 const ENEMIES_PER_SPAWN: usize = 10;
-
-/// Distance from the reticle to each spawned enemy, so they don't start inside each other.
-const SPAWN_RING_RADIUS: f32 = 48.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -41,20 +39,12 @@ fn spawn_enemies_at_reticle(
     }
     let center = aim.translation().truncate();
     let kind = EnemyKind::ALL[*kind_index];
-    commands.trigger(SpawnEnemies(enemy_ring(center, kind)));
+    spawn_enemies(
+        &mut commands,
+        kind,
+        arrange_on_ring(center, ENEMIES_PER_SPAWN),
+    );
     info!("spawned {ENEMIES_PER_SPAWN} {kind} at {center}");
-}
-
-fn enemy_ring(center: Vec2, kind: EnemyKind) -> Vec<EnemySpawn> {
-    (0..ENEMIES_PER_SPAWN)
-        .map(|index| {
-            let turn = Rot2::turn_fraction(index as f32 / ENEMIES_PER_SPAWN as f32);
-            EnemySpawn {
-                position: center + turn * Vec2::X * SPAWN_RING_RADIUS,
-                kind,
-            }
-        })
-        .collect()
 }
 
 fn toggle_invincible(
@@ -66,11 +56,7 @@ fn toggle_invincible(
         return;
     }
     let (player, invincible) = *player;
-    if invincible {
-        commands.entity(player).remove::<Invincible>();
-    } else {
-        commands.entity(player).insert(Invincible);
-    }
+    set_invincible(&mut commands, player, !invincible);
     info!("player invincible: {}", !invincible);
 }
 

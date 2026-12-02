@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, SliderPrecision, SliderRange, SliderValue, ValueChange};
 
 use super::behavior_list::behavior_section;
+use super::brain_controls::brain_controls;
 use super::colors::{ORANGE, awareness_dot};
 use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
@@ -343,6 +344,8 @@ fn inspector_panel(
                 on(on_close_inspector_pressed)
                 on(on_workbench_control_clicked)
             ]
+            --
+            @brain_controls()
             --
             @pane_body()
             Node {

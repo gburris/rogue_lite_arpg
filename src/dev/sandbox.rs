@@ -84,7 +84,7 @@ pub(super) fn defeat_character(commands: &mut Commands, character: Entity, healt
 }
 
 /// Stops a character's brain from deciding, or lets it decide again; see [`BrainFrozen`].
-#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev")]
 pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, frozen: bool) {
     if frozen {
         commands.entity(character).try_insert(BrainFrozen);
@@ -94,13 +94,13 @@ pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, froze
 }
 
 /// Makes a frozen character's brain decide once; see [`BrainStep`].
-#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev")]
 pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(BrainStep);
 }
 
 /// Freezes a character's brain and stops its motion; see [`BrainHalt`].
-#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev")]
 pub(super) fn halt_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(BrainHalt);
 }

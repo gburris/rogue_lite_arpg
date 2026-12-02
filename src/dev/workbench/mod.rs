@@ -1,4 +1,5 @@
 mod behavior_list;
+mod brain_controls;
 mod collapsible;
 mod colors;
 mod cooldown_wheel;
@@ -119,6 +120,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_top_bar_readouts,
                     inspector::refresh_inspector_status,
+                    brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
                     hint_list::refresh_hint_list,
                     (

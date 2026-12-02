@@ -6,6 +6,8 @@ use bevy::prelude::*;
 use crate::prelude::*;
 
 pub mod prelude {
+    #[cfg(feature = "dev")]
+    pub use super::action_source::ActionSourceInfo;
     pub use super::action_source::{
         ActionCommands, ActionFailed, ActionFailure, ActionKey, ActionSource, ActionStatus,
         ActionUseStyle, Attack, RequiredItem,

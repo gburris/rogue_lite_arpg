@@ -236,7 +236,7 @@ fn redecide_now(brain: &mut Brain, inputs: &DecisionInputs, score_trace: Option<
     let definition = brain.definition();
     let running_behavior_ids = brain.running_behavior_ids();
     let read = |input: ConsiderationInput| inputs.read_consideration_input(input, brain);
-    let available = |index: usize| brain.is_available(index, inputs);
+    let availability = |index: usize| brain.availability(index, inputs);
     if let Some(score_trace) = score_trace {
         #[cfg(feature = "tracy")]
         let _span = info_span!("decide::explain").entered();
@@ -245,7 +245,13 @@ fn redecide_now(brain: &mut Brain, inputs: &DecisionInputs, score_trace: Option<
         score_trace
             .behavior_explanations
             .extend((0..definition.behaviors.len()).map(|index| {
-                explain_behavior(definition, index, &read, &available, &running_behavior_ids)
+                explain_behavior(
+                    definition,
+                    index,
+                    &read,
+                    &availability,
+                    &running_behavior_ids,
+                )
             }));
     }
     let mut missed_start_ids = Vec::new();
@@ -255,7 +261,7 @@ fn redecide_now(brain: &mut Brain, inputs: &DecisionInputs, score_trace: Option<
         assign_behaviors_to_slots(
             definition,
             &read,
-            &available,
+            &availability,
             &running_behavior_ids,
             |index| passes_start_roll(definition.behaviors[index], index, &mut missed_start_ids),
         )

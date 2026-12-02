@@ -3,7 +3,7 @@ use std::f32::consts::TAU;
 use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
 
-use super::colors::{GREEN, RED, SLATE, fade, read_awareness};
+use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
 use super::layers::DebugLayer;
 use super::selection::Selection;
 use crate::prelude::*;
@@ -36,6 +36,24 @@ const CIRCLE_RESOLUTION: u32 = 64;
 /// Half the width and height of the ring at a hint, flattened to lie on the ground.
 const HINT_RING_HALF_SIZE: Vec2 = Vec2::new(12.0, 5.0);
 
+/// Half the width and height of the activity ring under a character's feet.
+pub(super) const ACTIVITY_RING_HALF_SIZE: Vec2 = Vec2::new(15.0, 6.0);
+
+/// Width of the activity rings' lines, in screen pixels: wider than [`LINE_WIDTH`], since the
+/// rings are read at a glance across a crowd.
+const ACTIVITY_RING_LINE_WIDTH: f32 = 3.0;
+
+/// The share of each dash period that a dashed ring's dash fills.
+const DASH_SHARE_OF_PERIOD: f32 = 0.6;
+
+/// How a ring splits into dashes: `dashes_per_turn` in a full turn, each filling `dash_share` of
+/// its period, so a share of 1 draws a solid ring.
+#[derive(Clone, Copy, Debug)]
+struct DashPattern {
+    dashes_per_turn: usize,
+    dash_share: f32,
+}
+
 /// The gizmo group of the Sight layer.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct SightGizmos;
@@ -49,16 +67,24 @@ pub(super) struct HintGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 
-/// The gizmo group of the rings under the selected character, drawn whatever the layers.
+/// The gizmo group of the Activity layer's rings; see [`draw_activity_rings`].
+#[derive(GizmoConfigGroup, Default, Reflect)]
+pub(super) struct ActivityRingGizmos;
+
+/// The gizmo group of the rings under the selected character and the hint whose row the pointer
+/// is over, drawn whatever the layers.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct SelectionGizmos;
 
-/// Gives every gizmo group the workbench shows the shared line style and the physics layer its
-/// palette, and hides the layers' groups until the game shows them.
+/// Gives every gizmo group the workbench shows the shared line style, the activity rings their
+/// wider line and the physics layer its palette, and hides the layers' groups until the game shows
+/// them.
 pub(super) fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<SightGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HintGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);
+    style_gizmo_group::<ActivityRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<CameraGizmos>(&mut config_store, GizmoLineStyle::Solid);
@@ -248,25 +274,97 @@ fn draw_untracked_hint_ring(
     elapsed_seconds: f32,
     color: Color,
 ) {
-    const DASHES: usize = 8;
-    const DASH_SHARE_OF_PERIOD: f32 = 0.6;
-    const SEGMENTS_PER_DASH: usize = 6;
+    const DASHES: DashPattern = DashPattern {
+        dashes_per_turn: 8,
+        dash_share: DASH_SHARE_OF_PERIOD,
+    };
     const RADIANS_PER_SECOND: f32 = 0.8;
-    let dash_period = TAU / DASHES as f32;
-    let remaining_angle = TAU * fraction_remaining;
-    let rotation = elapsed_seconds * RADIANS_PER_SECOND;
-    for dash in 0..DASHES {
+    draw_dashed_ellipse_arc(
+        gizmos,
+        center,
+        HINT_RING_HALF_SIZE,
+        elapsed_seconds * RADIANS_PER_SECOND,
+        TAU * fraction_remaining,
+        DASHES,
+        color,
+    );
+}
+
+/// Draws a ring under each character with a brain in its motion's color: dashed while its
+/// behaviors are continuously scored, and solid while a committed behavior holds either slot.
+pub(super) fn draw_activity_rings(
+    mut gizmos: Gizmos<ActivityRingGizmos>,
+    characters: Query<(Entity, &Transform, &Brain)>,
+    selection: Selection,
+) {
+    const DASHES_PER_TURN: usize = 12;
+    for (character, transform, brain) in &characters {
+        let emphasis = selection.emphasis(character);
+        let feet = feet_position(transform.translation.xy());
+        let color = brain.motion().map_or(GRAY, motion_color);
+        let dashes = DashPattern {
+            dashes_per_turn: DASHES_PER_TURN,
+            dash_share: if brain.has_committed_behavior() {
+                1.0
+            } else {
+                DASH_SHARE_OF_PERIOD
+            },
+        };
+        draw_dashed_ellipse_arc(
+            &mut gizmos,
+            feet,
+            ACTIVITY_RING_HALF_SIZE,
+            0.0,
+            TAU,
+            dashes,
+            fade(color.bright, emphasis),
+        );
+    }
+}
+
+fn draw_ellipse_arc<G: GizmoConfigGroup>(
+    gizmos: &mut Gizmos<G>,
+    center: Vec2,
+    half_size: Vec2,
+    start_angle: f32,
+    sweep: f32,
+    color: Color,
+) {
+    if sweep <= 0.0 {
+        return;
+    }
+    let segments = ((CIRCLE_RESOLUTION as f32 * sweep / TAU).ceil() as usize).max(1);
+    let arc_points = (0..=segments).map(|segment| {
+        let angle = start_angle + sweep * segment as f32 / segments as f32;
+        point_on_ellipse(center, half_size, angle)
+    });
+    gizmos.linestrip_2d(arc_points, color);
+}
+
+fn draw_dashed_ellipse_arc<G: GizmoConfigGroup>(
+    gizmos: &mut Gizmos<G>,
+    center: Vec2,
+    half_size: Vec2,
+    start_angle: f32,
+    sweep: f32,
+    dashes: DashPattern,
+    color: Color,
+) {
+    let dash_period = TAU / dashes.dashes_per_turn as f32;
+    for dash in 0..dashes.dashes_per_turn {
         let dash_start = dash as f32 * dash_period;
-        let dash_angle = (remaining_angle - dash_start).min(dash_period * DASH_SHARE_OF_PERIOD);
+        let dash_angle = (sweep - dash_start).min(dash_period * dashes.dash_share);
         if dash_angle <= 0.0 {
             break;
         }
-        let dash_points = (0..=SEGMENTS_PER_DASH).map(|segment| {
-            let angle =
-                rotation + dash_start + dash_angle * segment as f32 / SEGMENTS_PER_DASH as f32;
-            point_on_ellipse(center, HINT_RING_HALF_SIZE, angle)
-        });
-        gizmos.linestrip_2d(dash_points, color);
+        draw_ellipse_arc(
+            gizmos,
+            center,
+            half_size,
+            start_angle + dash_start,
+            dash_angle,
+            color,
+        );
     }
 }
 

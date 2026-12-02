@@ -1,6 +1,7 @@
 mod behavior_list;
 mod collapsible;
 mod colors;
+mod cooldown_wheel;
 mod gizmos;
 mod hint_list;
 mod inspector;
@@ -23,7 +24,9 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
-use self::gizmos::{HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos};
+use self::gizmos::{
+    ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
+};
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
@@ -46,8 +49,10 @@ pub(super) fn plugin(app: &mut App) {
     .init_gizmo_group::<SightGizmos>()
     .init_gizmo_group::<HintGizmos>()
     .init_gizmo_group::<UntrackedHintGizmos>()
+    .init_gizmo_group::<ActivityRingGizmos>()
     .init_gizmo_group::<SelectionGizmos>()
     .add_systems(Startup, gizmos::style_gizmo_groups)
+    .add_observer(cooldown_wheel::on_action_took_effect)
     .configure_sets(
         Update,
         PanelRefreshSystems
@@ -75,7 +80,10 @@ pub(super) fn plugin(app: &mut App) {
                 toggle::match_combat_controls_to_workbench,
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                selection::draw_selection_rings,
+                gizmos::draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
+                selection::draw_selected_character_ring,
+                hint_list::highlight_hovered_hint,
+                cooldown_wheel::tick_use_flashes,
             )
                 .in_set(InGameSystems::HudOverlay),
             (
@@ -85,8 +93,8 @@ pub(super) fn plugin(app: &mut App) {
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     (
-                        tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
-                        tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Tags))),
+                        tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),
+                        tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Activity))),
                     ),
                 )
                     .chain()
@@ -96,7 +104,11 @@ pub(super) fn plugin(app: &mut App) {
                     inspector::refresh_inspector_status,
                     behavior_list::refresh_behavior_list,
                     hint_list::refresh_hint_list,
-                    tags::refresh_enemy_tags.run_if(layer_is_shown(DebugLayer::Tags)),
+                    (
+                        tags::refresh_enemy_tags,
+                        cooldown_wheel::refresh_cooldown_wheels,
+                    )
+                        .run_if(layer_is_shown(DebugLayer::Activity)),
                     colors::refresh_awareness_dots,
                     widgets::refresh_readout_texts,
                     widgets::refresh_meter_fills,
@@ -113,7 +125,7 @@ pub(super) fn plugin(app: &mut App) {
         tags::place_tags_above_enemies
             .after(TransformSystems::Propagate)
             .before(UiSystems::Layout)
-            .run_if(layer_is_shown(DebugLayer::Tags)),
+            .run_if(layer_is_shown(DebugLayer::Activity)),
     );
 }
 

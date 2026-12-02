@@ -350,13 +350,7 @@ fn describe_player(
 }
 
 fn describe_inventory_item(entity: Entity, item: &InventoryItemDataItem) -> Value {
-    let kind = match item.item.kind {
-        ItemKind::Melee => "Melee",
-        ItemKind::Staff => "Staff",
-        ItemKind::Potion => "Potion",
-        ItemKind::Tome => "Tome",
-        ItemKind::Shield => "Shield",
-    };
+    let kind = item.item.kind.name();
 
     json!({
         "entity": entity_id(entity),

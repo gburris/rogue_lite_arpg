@@ -107,6 +107,16 @@ pub struct ActionFailed {
     pub reason: ActionFailure,
 }
 
+/// One of a character's action sources, as dev views show it; see [`ActionStatus::list_sources`].
+#[cfg(feature = "dev")]
+#[derive(Clone, Copy, Debug)]
+pub struct ActionSourceInfo {
+    pub key: ActionKey,
+    pub source: Entity,
+    pub cooldown: Cooldown,
+    pub is_in_use: bool,
+}
+
 /// What [`ActionStatus`] reads of a character holding action sources.
 #[derive(QueryData)]
 struct ActionHolderData {
@@ -207,6 +217,39 @@ impl ActionStatus<'_, '_> {
         self.is_using_any_matching(holder, |_| true)
     }
 
+    /// Each of `holder`'s action sources, its equipped items first.
+    #[cfg(feature = "dev")]
+    pub fn list_sources(&self, holder: Entity) -> impl Iterator<Item = ActionSourceInfo> + '_ {
+        let holder = self.holders.get(holder).ok();
+        let mainhand = holder.as_ref().and_then(|holder| holder.mainhand);
+        let offhand = holder.as_ref().and_then(|holder| holder.offhand);
+        let abilities = holder.as_ref().and_then(|holder| holder.abilities);
+        let equipped_sources = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+            .into_iter()
+            .filter_map(move |equipment_slot| {
+                let source = self
+                    .sources
+                    .get(equipment_slot.equipped(mainhand, offhand)?)
+                    .ok()?;
+                Some(describe_action_source(
+                    ActionKey::Equipped(equipment_slot),
+                    &source,
+                ))
+            });
+        let ability_sources =
+            abilities
+                .into_iter()
+                .flat_map(Abilities::iter)
+                .filter_map(move |source| {
+                    let source = self.sources.get(source).ok()?;
+                    Some(describe_action_source(
+                        ActionKey::Ability(*source.ability?),
+                        &source,
+                    ))
+                });
+        equipped_sources.chain(ability_sources)
+    }
+
     /// The action source `holder` would use for `key` now, or why it can't.
     pub fn can_start(&self, holder: Entity, key: ActionKey) -> Result<Entity, ActionFailure> {
         let source = self
@@ -261,6 +304,16 @@ impl ActionStatus<'_, '_> {
     fn source_data(&self, holder: Entity, key: ActionKey) -> Option<ActionSourceDataItem<'_, '_>> {
         let entity = self.source_entity(holder, key)?;
         self.sources.get(entity).ok()
+    }
+}
+
+#[cfg(feature = "dev")]
+fn describe_action_source(key: ActionKey, source: &ActionSourceDataItem) -> ActionSourceInfo {
+    ActionSourceInfo {
+        key,
+        source: source.entity,
+        cooldown: *source.cooldown,
+        is_in_use: source.is_in_use,
     }
 }
 

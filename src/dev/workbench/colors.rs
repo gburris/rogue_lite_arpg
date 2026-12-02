@@ -30,6 +30,26 @@ impl WorkbenchColor {
     }
 }
 
+/// The color of an activity ring while its character runs `motion`. The hues keep clear of the
+/// ones that already mean something under a character: red hints, amber awareness, green sight
+/// and the blue selection.
+pub(super) fn motion_color(motion: MotionKey) -> WorkbenchColor {
+    match motion {
+        MotionKey::Idle => GRAY,
+        MotionKey::Wander => WorkbenchColor::from_hue(0.12, 195.0),
+        MotionKey::ReturnToHome => WorkbenchColor::from_hue(0.12, 175.0),
+        MotionKey::Chase => WorkbenchColor::from_hue(0.16, 0.0),
+        MotionKey::StepIn => WorkbenchColor::from_hue(0.16, 340.0),
+        MotionKey::Swoop => WorkbenchColor::from_hue(0.16, 320.0),
+        MotionKey::Orbit => WorkbenchColor::from_hue(0.14, 300.0),
+        MotionKey::KeepDistance => WorkbenchColor::from_hue(0.14, 125.0),
+        MotionKey::Kite => WorkbenchColor::from_hue(0.14, 100.0),
+        MotionKey::Flee => WorkbenchColor::from_hue(0.14, 215.0),
+        MotionKey::Slide => WorkbenchColor::from_hue(0.12, 280.0),
+        MotionKey::Sidestep => WorkbenchColor::from_hue(0.12, 235.0),
+    }
+}
+
 /// How much a character knows of its targets, which colors its vision cone and its tag: unaware
 /// while it holds no location hint, noticed while all its hints are untracked, and engaged while
 /// it tracks one by sight or a recent hit.

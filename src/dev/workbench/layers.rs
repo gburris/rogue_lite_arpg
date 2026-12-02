@@ -5,7 +5,7 @@ use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
-use super::gizmos::{HintGizmos, SightGizmos, UntrackedHintGizmos};
+use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
 use super::widgets::{key_hint_checkbox, key_name};
 use crate::prelude::*;
 
@@ -14,19 +14,19 @@ use crate::prelude::*;
 pub(super) enum DebugLayer {
     Sight,
     Hints,
-    Tags,
+    Activity,
     Physics,
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Tags, Self::Physics];
+    pub(super) const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Activity, Self::Physics];
 
     /// The number key that shows or hides this layer while the workbench is open.
     fn key(self) -> KeyCode {
         match self {
             Self::Sight => KeyCode::Digit1,
             Self::Hints => KeyCode::Digit2,
-            Self::Tags => KeyCode::Digit6,
+            Self::Activity => KeyCode::Digit6,
             Self::Physics => KeyCode::Digit8,
         }
     }
@@ -35,12 +35,13 @@ impl DebugLayer {
         match self {
             Self::Sight => "Sight",
             Self::Hints => "Hints",
-            Self::Tags => "Tags",
+            Self::Activity => "Activity",
             Self::Physics => "Physics",
         }
     }
 
-    /// Turns this layer's gizmo groups on or off. Tags are UI, not gizmos.
+    /// Turns this layer's gizmo groups on or off. The Activity layer's tags are UI, so only its
+    /// rings are gizmos.
     pub(super) fn set_gizmos_enabled(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
             Self::Sight => config_store.config_mut::<SightGizmos>().0.enabled = enabled,
@@ -48,7 +49,7 @@ impl DebugLayer {
                 config_store.config_mut::<HintGizmos>().0.enabled = enabled;
                 config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
-            Self::Tags => {}
+            Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
                 config_store.config_mut::<CameraGizmos>().0.enabled = enabled;
@@ -58,7 +59,7 @@ impl DebugLayer {
 }
 
 const _: () = match DebugLayer::Sight {
-    DebugLayer::Sight | DebugLayer::Hints | DebugLayer::Tags | DebugLayer::Physics => {}
+    DebugLayer::Sight | DebugLayer::Hints | DebugLayer::Activity | DebugLayer::Physics => {}
 };
 
 /// The layers shown, kept between runs in `dev.toml`. They stay drawn while the workbench is
@@ -71,7 +72,7 @@ pub(super) struct LayerSettings {
 }
 
 impl LayerSettings {
-    fn shows(&self, layer: DebugLayer) -> bool {
+    pub(super) fn shows(&self, layer: DebugLayer) -> bool {
         self.shown_layers.contains(&layer)
     }
 

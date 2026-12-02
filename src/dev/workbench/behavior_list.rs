@@ -9,7 +9,8 @@ use super::collapsible::{
 use super::colors::{BLUE, ORANGE};
 use super::inspector::Inspector;
 use super::widgets::{
-    Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_text_if_changed,
+    Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
+    set_text_if_changed,
 };
 use crate::prelude::*;
 
@@ -37,6 +38,10 @@ pub(super) struct BehaviorRow {
     index: usize,
 }
 
+/// The white end of a score bar: the part of the score that momentum added.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct MomentumBonus;
+
 /// What a text of a [`BehaviorRow`] shows.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BehaviorRowText {
@@ -63,14 +68,12 @@ struct BehaviorRowSummary<'a> {
 impl BehaviorRowSummary<'_> {
     /// The behavior's last score, or `None` while unscored or skipped.
     fn score(self) -> Option<f32> {
-        self.explanation
-            .filter(|explanation| explanation.skipped.is_none())
-            .and_then(|explanation| explanation.score)
+        self.explanation.and_then(|explanation| explanation.score)
     }
 }
 
 /// Refreshes the behavior list from the inspected character's last decision, sorting the rows by
-/// score with the skipped ones last.
+/// score with the skipped ones last. The decision's highest score fills a whole score bar.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
@@ -80,6 +83,7 @@ pub(super) fn refresh_behavior_list(
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
     mut behavior_rows: Query<(&BehaviorRow, &Expansion, &mut BackgroundColor)>,
     mut score_meters: Query<&mut Meter>,
+    mut momentum_bonuses: Query<&mut Node, (With<MomentumBonus>, Without<BehaviorRowText>)>,
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
     let (brain, score_trace) = *inspected_character;
@@ -105,6 +109,7 @@ pub(super) fn refresh_behavior_list(
     for mut decision_age_text in &mut decision_age_texts {
         set_text_if_changed(&mut decision_age_text, &decision_age);
     }
+    let full_bar_score = find_full_bar_score(score_trace);
     let mut ranked_rows: Vec<(Entity, f32)> = rows
         .iter()
         .filter_map(|row| {
@@ -151,27 +156,58 @@ pub(super) fn refresh_behavior_list(
                     TextTone::Dim.color()
                 };
                 score_meter.set_if_neq(Meter {
-                    fraction: summary.score().unwrap_or(0.0),
+                    fraction: summary.score().unwrap_or(0.0) / full_bar_score,
                     color,
                 });
+            } else if let Ok(mut bonus_node) = momentum_bonuses.get_mut(row_part) {
+                place_momentum_bonus(&mut bonus_node, summary, full_bar_score);
             } else if let Ok((&row_text, mut text, mut text_color, mut node)) =
                 row_texts.get_mut(row_part)
             {
                 let (value, color) = describe_row_text(row_text, summary);
                 if row_text == BehaviorRowText::Note {
-                    let display = if value.is_empty() {
-                        Display::None
-                    } else {
-                        Display::Flex
-                    };
-                    if node.display != display {
-                        node.display = display;
-                    }
+                    set_shown_if_changed(&mut node, !value.is_empty());
                 }
                 set_text_if_changed(&mut text, &value);
                 text_color.set_if_neq(TextColor(color));
             }
         }
+    }
+}
+
+fn find_full_bar_score(score_trace: Option<&ScoreTrace>) -> f32 {
+    let highest_score = score_trace
+        .into_iter()
+        .flat_map(|score_trace| &score_trace.behavior_explanations)
+        .filter_map(|explanation| explanation.score)
+        .fold(0.0, f32::max);
+    if highest_score > 0.0 {
+        highest_score
+    } else {
+        1.0
+    }
+}
+
+fn place_momentum_bonus(
+    bonus_node: &mut Mut<Node>,
+    summary: BehaviorRowSummary,
+    full_bar_score: f32,
+) {
+    let momentum = summary
+        .explanation
+        .map_or(1.0, |explanation| explanation.momentum);
+    let bar_end = summary.score().unwrap_or(0.0) / full_bar_score;
+    let is_shown = momentum > 1.0 && bar_end > 0.0;
+    set_shown_if_changed(bonus_node, is_shown);
+    if !is_shown {
+        return;
+    }
+    let bonus_start = bar_end / momentum;
+    let left = percent(bonus_start * 100.0);
+    let width = percent((bar_end - bonus_start) * 100.0);
+    if bonus_node.left != left || bonus_node.width != width {
+        bonus_node.left = left;
+        bonus_node.width = width;
     }
 }
 
@@ -219,6 +255,7 @@ fn behavior_row(index: usize) -> impl Scene {
                 Node {
                     width: SCORE_BAR_WIDTH,
                 }
+                Children [ @momentum_bonus() ]
                 --
                 @mono_text(size::SMALL_FONT)
                 ~{BehaviorRowText::Score}
@@ -251,6 +288,19 @@ fn behavior_row(index: usize) -> impl Scene {
                 ~{BehaviorRowText::Considerations}
             ]
         ]
+    }
+}
+
+fn momentum_bonus() -> impl Scene {
+    bsn! {
+        MomentumBonus
+        Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            height: percent(100),
+        }
+        BackgroundColor(Color::WHITE)
+        Pickable::IGNORE
     }
 }
 

@@ -1,12 +1,14 @@
 use std::fmt::Write as _;
 
 use bevy::feathers::constants::{fonts, size};
+use bevy::feathers::containers::flex_spacer;
 use bevy::feathers::palette;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
 
 use super::colors::{BLUE, awareness_dot};
+use super::cooldown_wheel::CooldownWheelRow;
 use super::selection::Selection;
 use super::widgets::{CORNER_RADIUS, TextTone, mono_font, mono_text, set_text_if_changed};
 use crate::prelude::*;
@@ -25,9 +27,6 @@ const SELECTED_TAG_Z_INDEX: i32 = TAG_Z_INDEX + 1;
 /// The least room a tag keeps from the window's edges, in logical pixels.
 const TAG_WINDOW_MARGIN: f32 = 4.0;
 
-/// Pads the action line, since layout drops trailing ordinary spaces.
-const NO_BREAK_SPACE: char = '\u{a0}';
-
 /// Links a tag to the enemy it floats above.
 #[derive(Component, Clone, Copy, Debug)]
 #[relationship(relationship_target = EnemyTag)]
@@ -35,8 +34,14 @@ pub(super) struct EnemyTagOf {
     enemy: Entity,
 }
 
-/// The screen-space tag that floats above an enemy while the Tags layer is shown: a one-line
-/// summary of what it is doing.
+impl EnemyTagOf {
+    pub(super) fn enemy(self) -> Entity {
+        self.enemy
+    }
+}
+
+/// The screen-space tag that floats above an enemy while the Activity layer is shown: its motion,
+/// its distance to its target and its cooldown wheels.
 #[derive(Component, Debug)]
 #[relationship_target(relationship = EnemyTagOf, linked_spawn)]
 pub(super) struct EnemyTag(Entity);
@@ -45,26 +50,14 @@ pub(super) struct EnemyTag(Entity);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SummarySpan {
     Motion,
-    Action,
     Distance,
     DistanceUnit,
-}
-
-/// What an enemy's action slot holds, as its tag shows it.
-#[derive(Clone, Copy, Debug)]
-enum SlotAction {
-    Empty,
-    Idle,
-    Use { action_key: ActionKey },
 }
 
 /// What a tag's summary line says about its enemy.
 #[derive(Clone, Copy, Debug)]
 struct TagSummary {
     motion_name: &'static str,
-    slot_action: SlotAction,
-    is_using_action: bool,
-    action_name_width: usize,
     target_distance: Option<f32>,
 }
 
@@ -84,16 +77,14 @@ pub(super) fn refresh_enemy_tags(
     enemies: Query<(&Brain, Option<&RunningMotion>)>,
     wander_progress: Query<&WanderProgress>,
     known_targets: KnownTargets,
-    actions: ActionStatus,
     selection: Selection,
     children: Query<&Children>,
     mut summary_spans: Query<(&SummarySpan, &mut TextSpan, &mut TextColor)>,
     mut text_buffer: Local<String>,
-    mut action_name_buffer: Local<String>,
 ) {
     let selected_character = selection.selected_character();
     for (tag, tag_of, mut border_color, mut z_index) in &mut tags {
-        let enemy = tag_of.enemy;
+        let enemy = tag_of.enemy();
         let Ok((brain, running_motion)) = enemies.get(enemy) else {
             continue;
         };
@@ -112,22 +103,8 @@ pub(super) fn refresh_enemy_tags(
         z_index.set_if_neq(ZIndex(tag_z_index));
         let wander = running_motion
             .and_then(|running_motion| wander_progress.get(running_motion.get()).ok());
-        let slot_action = match brain.action() {
-            None => SlotAction::Empty,
-            Some(action) => action
-                .key()
-                .map_or(SlotAction::Idle, |action_key| SlotAction::Use {
-                    action_key,
-                }),
-        };
         let summary = TagSummary {
             motion_name: describe_motion(brain, wander),
-            slot_action,
-            is_using_action: match slot_action {
-                SlotAction::Use { action_key } => actions.is_using(enemy, action_key),
-                SlotAction::Empty | SlotAction::Idle => false,
-            },
-            action_name_width: measure_longest_action_name(brain, &mut action_name_buffer),
             target_distance: known_targets.target(enemy).map(|target| target.distance()),
         };
         for tag_part in children.iter_descendants(tag) {
@@ -160,10 +137,13 @@ pub(super) fn place_tags_above_enemies(
         return;
     };
     for (tag_of, computed_node, mut ui_transform, mut visibility) in &mut tags {
-        let anchor = enemies.get(tag_of.enemy).ok().and_then(|enemy_transform| {
-            let head = enemy_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_ENEMY;
-            camera.world_to_viewport(camera_transform, head).ok()
-        });
+        let anchor = enemies
+            .get(tag_of.enemy())
+            .ok()
+            .and_then(|enemy_transform| {
+                let head = enemy_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_ENEMY;
+                camera.world_to_viewport(camera_transform, head).ok()
+            });
         let size = computed_node.size() * computed_node.inverse_scale_factor();
         let Some(anchor) = anchor.filter(|_| size.x > 0.0) else {
             visibility.set_if_neq(Visibility::Hidden);
@@ -182,7 +162,7 @@ pub(super) fn place_tags_above_enemies(
     }
 }
 
-/// Removes the tags once the Tags layer is hidden.
+/// Removes the tags once the Activity layer is hidden.
 pub(super) fn despawn_enemy_tags(mut commands: Commands, tags: Query<Entity, With<EnemyTagOf>>) {
     for tag in &tags {
         commands.entity(tag).despawn();
@@ -219,17 +199,10 @@ fn enemy_tag(enemy: Entity) -> impl Scene {
             Children [
                 @awareness_dot(enemy)
                 --
-                Node {
-                    flex_direction: FlexDirection::Column,
-                }
-                Pickable::IGNORE
-                Children [
-                    @mono_text(size::SMALL_FONT)
-                    Children [ @summary_span(SummarySpan::Motion) ]
-                    --
-                    @mono_text(size::SMALL_FONT)
-                    Children [ @summary_span(SummarySpan::Action) ]
-                ]
+                @mono_text(size::SMALL_FONT)
+                Children [ @summary_span(SummarySpan::Motion) ]
+                --
+                @flex_spacer()
                 --
                 @mono_text(size::SMALL_FONT)
                 Node {
@@ -244,6 +217,12 @@ fn enemy_tag(enemy: Entity) -> impl Scene {
                     }
                 ]
             ]
+            --
+            CooldownWheelRow
+            Node {
+                column_gap: px(6),
+            }
+            Pickable::IGNORE
         ]
     }
 }
@@ -268,27 +247,6 @@ fn write_summary_span(
             text.push_str(summary.motion_name);
             TextTone::Bright
         }
-        SummarySpan::Action => {
-            let tone = match summary.slot_action {
-                SlotAction::Empty | SlotAction::Idle => {
-                    text.push('-');
-                    TextTone::Dim
-                }
-                SlotAction::Use { action_key } => {
-                    let _ = write!(text, "{action_key}");
-                    if summary.is_using_action {
-                        TextTone::Bright
-                    } else {
-                        TextTone::Main
-                    }
-                }
-            };
-            let padding = summary
-                .action_name_width
-                .saturating_sub(text.chars().count());
-            text.extend(std::iter::repeat_n(NO_BREAK_SPACE, padding));
-            tone
-        }
         SummarySpan::Distance => {
             if let Some(distance) = summary.target_distance {
                 let _ = write!(text, "{distance:.0}");
@@ -302,22 +260,6 @@ fn write_summary_span(
             TextTone::Dim
         }
     }
-}
-
-/// The length of the longest action name among `brain`'s behaviors, measured by writing each
-/// into `name_buffer`.
-fn measure_longest_action_name(brain: &Brain, name_buffer: &mut String) -> usize {
-    let mut longest = 0;
-    for behavior in brain.definition().behaviors {
-        if let Some(action) = behavior.action
-            && let Some(action_key) = action.key()
-        {
-            name_buffer.clear();
-            let _ = write!(name_buffer, "{action_key}");
-            longest = longest.max(name_buffer.chars().count());
-        }
-    }
-    longest
 }
 
 /// One word for what the enemy is doing: its motion, with a wanderer's walk or rest.

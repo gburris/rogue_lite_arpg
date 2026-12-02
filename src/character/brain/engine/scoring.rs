@@ -1,4 +1,4 @@
-use super::assignment::{SkipReason, find_skip_reason, momentum_multiplier};
+use super::assignment::{Availability, SkipReason, find_skip_reason, momentum_multiplier};
 use super::behavior::{Behavior, BrainDefinition, BrainVocabulary};
 use crate::interval::Interval;
 
@@ -177,13 +177,13 @@ pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
     definition: &BrainDefinition<V>,
     index: usize,
     read: &impl Fn(V::Input) -> Option<f32>,
-    available: &impl Fn(usize) -> bool,
+    availability: &impl Fn(usize) -> Availability,
     running_behavior_ids: &[usize],
 ) -> BehaviorScoreExplanation<V> {
     let behavior = &definition.behaviors[index];
     let is_current = running_behavior_ids.contains(&index);
     let momentum = momentum_multiplier(is_current);
-    let skipped = find_skip_reason(definition, index, available, running_behavior_ids);
+    let skipped = find_skip_reason(definition, index, availability, running_behavior_ids);
     if skipped.is_some() {
         return BehaviorScoreExplanation {
             skipped,

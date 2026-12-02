@@ -140,18 +140,11 @@ pub(super) fn match_layer_checkboxes_to_settings(
     }
 }
 
-/// The Layers panel along the left side of the workbench.
+/// The Layers panel, with one [`LayerCheckbox`] per layer.
 pub(super) fn layer_panel() -> impl Scene {
     let layer_checkboxes: Vec<_> = DebugLayer::ALL.into_iter().map(layer_checkbox).collect();
     bsn! {
-        Node {
-            width: px(180),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-        }
-        Children [
-            @collapsible_panel("Layers", layer_checkboxes)
-        ]
+        @collapsible_panel("Layers", layer_checkboxes)
     }
 }
 

@@ -7,6 +7,7 @@ mod hint_list;
 mod inspector;
 mod layers;
 mod selection;
+mod spawn_palette;
 mod tags;
 mod toggle;
 mod top_bar;
@@ -28,6 +29,7 @@ use self::gizmos::{
     ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
 };
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::spawn_palette::SpawnBrush;
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
 
@@ -72,7 +74,10 @@ pub(super) fn plugin(app: &mut App) {
                     gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
                 )
                     .chain(),
-                selection::select_character_on_click.run_if(any_with_component::<Workbench>),
+                selection::select_character_on_click
+                    .run_if(any_with_component::<Workbench>)
+                    .run_if(not(any_with_component::<SpawnBrush>)),
+                spawn_palette::spawn_enemies_with_brush.run_if(any_with_component::<SpawnBrush>),
             )
                 .in_set(InGameSystems::PlayerInput),
             (
@@ -90,6 +95,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_pause_buttons,
                     layers::match_layer_checkboxes_to_settings,
+                    spawn_palette::match_spawn_kind_buttons_to_brush,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     (

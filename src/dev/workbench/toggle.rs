@@ -8,6 +8,7 @@ use bevy_enhanced_input::prelude::ContextActivity;
 use super::Workbench;
 use super::inspector::InspectorDock;
 use super::layers::layer_panel;
+use super::spawn_palette::spawn_palette;
 use super::top_bar::{collect_top_bar_diagnostic_paths, top_bar};
 use crate::prelude::*;
 
@@ -114,7 +115,16 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             }
             Pickable::IGNORE
             Children [
-                @layer_panel()
+                Node {
+                    width: px(180),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(8),
+                }
+                Children [
+                    @layer_panel()
+                    --
+                    @spawn_palette()
+                ]
                 --
                 InspectorDock
                 Node {

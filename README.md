@@ -461,16 +461,13 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 
 | Key | Builds | Action |
 | --- | --- | --- |
-| F1 | Dev | Opens the AI test arena with a new seed |
 | F3 | Dev | Cycles the overlay: off, FPS graph, all diagnostics with sparklines |
 | F4 | Dev, profiling | Logs `hitch marked at <seconds> s` |
 | F5 | Dev | Pauses or resumes game time |
-| F6 | Dev | Opens the next map recipe in file order with a new seed |
 | F7 | Dev | When paused, runs one frame of exactly one fixed step |
-| `` ` `` | Dev | Opens or closes the workbench: time controls, the `game/ai/...` counts, the Layers panel, the Spawn panel, whose chosen enemy kind a click places and a held drag places every 0.3 s, and the Player panel, whose Invincible checkbox makes the player immune to damage. Dragging any character, the player included, moves it |
+| `` ` `` | Dev | Opens or closes the workbench: time controls, the `game/ai/...` counts, the Layers panel, the Spawn panel, whose chosen enemy kind a click places and a held drag places every 0.3 s, the Player panel, whose Invincible checkbox makes the player immune to damage, and the World panel: the map's seed, a recipe picker that loads a recipe with a new seed, Rebuild and Reroll for the current recipe, and Defeat all. Dragging any character, the player included, moves it |
 | 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Activity and Physics layers, which stay drawn while the workbench is closed. |
 | Delete | Dev, workbench open | Despawns the character selected by clicking it: an enemy or villager, never the player |
-| F11 | Native dev | Defeats all enemies |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent
 average and slower than 60 fps.

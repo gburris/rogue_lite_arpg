@@ -87,6 +87,7 @@ pub(super) fn plugin(app: &mut App) {
                 )
                     .chain(),
                 spawn_panel::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
+                widgets::release_focus_from_menu_buttons,
             )
                 .in_set(InGameSystems::PlayerInput),
             (

@@ -1,11 +1,9 @@
 //! Development tooling: debug rendering and inspection, the F3 overlay, `game/…` diagnostics,
-//! the remote protocol server, Tracy plots, hitch marking and detection, time controls, cheat
-//! keys, the stress arena and the schedule dump. Compiled only with the `dev_tools` feature, and
+//! the remote protocol server, Tracy plots, hitch marking and detection, time controls, the
+//! stress arena and the schedule dump. Compiled only with the `dev_tools` feature, and
 //! never needed to boot the game.
 
 mod build_info;
-#[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
-mod cheats;
 mod diagnostics;
 mod game_args;
 #[cfg(not(target_arch = "wasm32"))]
@@ -60,7 +58,7 @@ pub(super) fn plugin(app: &mut App) {
     .add_plugins((time_control::plugin, workbench::plugin));
 
     #[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
-    app.add_plugins((cheats::plugin, hud::plugin));
+    app.add_plugins(hud::plugin);
 
     #[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
     app.add_plugins(remote::plugin);

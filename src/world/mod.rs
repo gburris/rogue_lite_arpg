@@ -10,10 +10,12 @@ use rand_chacha::ChaCha8Rng;
 pub mod prelude {
     pub use super::MapRng;
     pub use super::gold::{DropGold, Purse};
-    #[cfg(feature = "dev_native")]
+    #[cfg(feature = "dev")]
     pub use super::map::MapBlueprint;
     #[cfg(feature = "dev_tools")]
     pub use super::map::MapRecipe;
+    #[cfg(feature = "dev")]
+    pub use super::map::RecipeCatalog;
     pub use super::map::{MapRequest, NextMap, TILE_SIZE, TileToWorld};
     #[cfg(feature = "dev_native")]
     pub use super::portal::Portal;

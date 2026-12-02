@@ -262,6 +262,27 @@ pub(super) fn step_brain(
 }
 
 #[derive(Deserialize)]
+struct HaltBrainParams {
+    entity: u64,
+}
+
+pub(super) fn halt_brain(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    brains: Query<(), With<Brain>>,
+) -> BrpResult {
+    let HaltBrainParams { entity } = parse_params(params)?;
+
+    let character = parse_entity(entity)?;
+    if !brains.contains(character) {
+        return Err(invalid_params(format!("entity {entity} has no brain")));
+    }
+    sandbox::halt_brain(&mut commands, character);
+
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
 struct GiveItemParams {
     item: String,
 }

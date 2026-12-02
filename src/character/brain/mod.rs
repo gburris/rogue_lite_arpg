@@ -21,7 +21,7 @@ pub(super) use self::considerations::{
 pub use self::considerations::{Action, BrainDefinition};
 pub use self::decide::ScoreTrace;
 #[cfg(feature = "dev")]
-pub use self::decide::{BrainFrozen, BrainStep};
+pub use self::decide::{BrainFrozen, BrainHalt, BrainStep};
 use self::decide::{RunningBehavior, schedule_first_decision};
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
@@ -252,6 +252,25 @@ impl Brain {
         }
     }
 
+    /// Takes the motion from the behavior holding it. A committed behavior that also holds an
+    /// action keeps running until that action finishes; any other is removed, so none is left
+    /// winning without its motion.
+    #[cfg(feature = "dev")]
+    fn empty_motion_slot(&mut self) {
+        let Some(position) = self
+            .running_behaviors
+            .iter()
+            .position(|running| running.motion.is_some())
+        else {
+            return;
+        };
+        let running = &mut self.running_behaviors[position];
+        running.motion = None;
+        if !running.committed || running.action.is_none() {
+            self.running_behaviors.remove(position);
+        }
+    }
+
     fn drop_committed_behavior(&mut self, running: RunningBehavior) {
         self.running_behaviors
             .retain(|other| other.behavior != running.behavior);
@@ -319,7 +338,8 @@ pub(super) fn plugin(app: &mut App) {
     #[cfg(feature = "dev")]
     app.add_systems(
         Update,
-        decide::step_frozen_brains
+        (decide::step_frozen_brains, decide::halt_brains)
+            .chain()
             .after(decide::decide_behavior)
             .in_set(BrainSystems::Decision),
     );

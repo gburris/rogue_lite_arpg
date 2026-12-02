@@ -99,6 +99,12 @@ pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(BrainStep);
 }
 
+/// Freezes a character's brain and stops its motion; see [`BrainHalt`].
+#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+pub(super) fn halt_brain(commands: &mut Commands, character: Entity) {
+    commands.entity(character).try_insert(BrainHalt);
+}
+
 /// Makes a character immune to all damage, or vulnerable again; see [`DevMode`].
 pub(super) fn set_invincible(commands: &mut Commands, character: Entity, invincible: bool) {
     commands

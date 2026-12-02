@@ -16,7 +16,7 @@ use crate::prelude::*;
 const COMMIT_TIMEOUT: f32 = 3.0;
 
 /// A behavior that won its slots, with its motion and action copied from the definition. It holds
-/// both while it runs.
+/// both while it runs, unless a [`BrainHalt`] takes its motion.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RunningBehavior {
     pub(super) behavior: usize,
@@ -69,6 +69,14 @@ pub struct BrainFrozen;
 #[cfg(feature = "dev")]
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct BrainStep;
+
+/// Dev only: freezes a brain and empties its motion slot on the next decision phase, so
+/// [`issue_running_motion`] stops the character's motion; see [`Brain::empty_motion_slot`]. The
+/// marker is removed once applied; the [`BrainFrozen`] it requires stays.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+#[require(BrainFrozen)]
+pub struct BrainHalt;
 
 /// Debug readout of a brain's last decision: one explanation per behavior, in
 /// definition order. Only brains carrying it pay for the explanations.
@@ -235,6 +243,18 @@ pub(super) fn step_frozen_brains(
             },
             score_trace.as_deref_mut(),
         );
+    }
+}
+
+/// Applies every [`BrainHalt`].
+#[cfg(feature = "dev")]
+pub(super) fn halt_brains(
+    mut commands: Commands,
+    mut brains: Query<(Entity, &mut Brain), With<BrainHalt>>,
+) {
+    for (character, mut brain) in &mut brains {
+        commands.entity(character).try_remove::<BrainHalt>();
+        brain.empty_motion_slot();
     }
 }
 

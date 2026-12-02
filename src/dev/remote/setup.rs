@@ -189,14 +189,12 @@ struct PlayerManaParams {
 
 pub(super) fn set_player_mana(
     In(params): In<Option<Value>>,
-    mut player_mana: Single<&mut Mana, With<Player>>,
+    mut commands: Commands,
+    player: Single<Entity, (With<Player>, With<Mana>)>,
 ) -> BrpResult {
     let PlayerManaParams { mana, max_mana } = parse_params(params)?;
 
-    if let Some(max_mana) = max_mana {
-        player_mana.max = max_mana;
-    }
-    player_mana.current = mana.min(player_mana.max);
+    sandbox::set_mana(&mut commands, *player, mana, max_mana);
 
     Ok(Value::Null)
 }

@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 
-use super::sandbox::set_invincible;
+use super::sandbox::{defeat_character, set_invincible};
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -36,13 +36,7 @@ fn defeat_all_enemies(
     if !keyboard_input.just_pressed(KeyCode::F11) {
         return;
     }
-    // Damage rather than despawn, so defeat runs as it does in a fight.
     for (enemy, health) in &enemies {
-        commands.trigger(AttemptDamage {
-            entity: enemy,
-            ignore_invulnerable: true,
-            damage: Damage::Single(health.hp),
-            ..default()
-        });
+        defeat_character(&mut commands, enemy, health);
     }
 }

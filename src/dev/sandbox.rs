@@ -37,7 +37,7 @@ pub(super) fn despawn_character(commands: &mut Commands, character: Entity) {
 
 /// Sets a character's health, clamped to its maximum, after replacing the maximum with `max_hp`
 /// when given.
-#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev")]
 pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, max_hp: Option<f32>) {
     commands
         .entity(character)
@@ -49,6 +49,38 @@ pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, ma
             // Not `clamp`, which panics on a negative `max_hp` from `game/set_player_health`.
             health.hp = hp.min(health.max_hp).max(0.0);
         });
+}
+
+/// Sets a character's mana, clamped to its maximum, after replacing the maximum with `max_mana`
+/// when given.
+#[cfg(feature = "dev")]
+pub(super) fn set_mana(
+    commands: &mut Commands,
+    character: Entity,
+    mana: f32,
+    max_mana: Option<f32>,
+) {
+    commands
+        .entity(character)
+        .entry::<Mana>()
+        .and_modify(move |mut character_mana| {
+            if let Some(max_mana) = max_mana {
+                character_mana.max = max_mana;
+            }
+            character_mana.current = mana.min(character_mana.max).max(0.0);
+        });
+}
+
+/// Defeats a character the way a fight does, with damage equal to its health that ignores
+/// invulnerability.
+#[cfg(feature = "dev")]
+pub(super) fn defeat_character(commands: &mut Commands, character: Entity, health: &Health) {
+    commands.trigger(AttemptDamage {
+        entity: character,
+        ignore_invulnerable: true,
+        damage: Damage::Single(health.hp),
+        ..default()
+    });
 }
 
 /// Makes a character immune to all damage, or vulnerable again; see [`Invincible`].

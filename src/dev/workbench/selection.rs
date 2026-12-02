@@ -8,7 +8,7 @@ use super::Workbench;
 use super::colors::BLUE;
 use super::gizmos::{ACTIVITY_RING_HALF_SIZE, SelectionGizmos, feet_position};
 use super::toggle::is_pointer_over_workbench;
-use crate::dev::sandbox::teleport_character;
+use crate::dev::sandbox::{despawn_character, teleport_character};
 use crate::prelude::*;
 
 /// How close a press must land to a character's center to select or drag it, in world units.
@@ -126,6 +126,20 @@ fn deselect_characters(
         commands
             .entity(selected_character)
             .remove::<SelectedCharacter>();
+    }
+}
+
+/// Despawns the selected character when Delete is pressed.
+pub(super) fn despawn_selected_character_on_delete(
+    mut commands: Commands,
+    keyboard_input: Res<ButtonInput<KeyCode>>,
+    selected_characters: Query<Entity, With<SelectedCharacter>>,
+) {
+    if !keyboard_input.just_pressed(KeyCode::Delete) {
+        return;
+    }
+    for selected_character in &selected_characters {
+        despawn_character(&mut commands, selected_character);
     }
 }
 

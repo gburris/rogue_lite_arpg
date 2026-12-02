@@ -470,6 +470,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F10 | Native dev | Toggles player invincibility |
 | `` ` `` | Dev | Opens or closes the workbench: time controls, the `game/ai/...` counts, the Layers panel and the Spawn panel, whose chosen enemy kind a click places and a held drag places every 0.3 s. Dragging any character, the player included, moves it |
 | 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Activity and Physics layers, which stay drawn while the workbench is closed. |
+| Delete | Dev, workbench open | Despawns the character selected by clicking it: an enemy or villager, never the player |
 | F11 | Native dev | Defeats all enemies |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent

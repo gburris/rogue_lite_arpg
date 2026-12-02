@@ -30,7 +30,7 @@ pub(super) fn spawn_enemies(
 }
 
 /// Removes a character at once, skipping the defeat that damage runs.
-#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev")]
 pub(super) fn despawn_character(commands: &mut Commands, character: Entity) {
     commands.entity(character).despawn();
 }

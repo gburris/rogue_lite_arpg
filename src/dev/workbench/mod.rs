@@ -81,6 +81,8 @@ pub(super) fn plugin(app: &mut App) {
                         .run_if(not(any_with_component::<SpawnTool>)),
                     selection::drag_characters_with_pointer
                         .run_if(any_with_component::<DraggedCharacter>),
+                    selection::despawn_selected_character_on_delete
+                        .run_if(any_with_component::<Workbench>),
                 )
                     .chain(),
                 spawn_panel::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),

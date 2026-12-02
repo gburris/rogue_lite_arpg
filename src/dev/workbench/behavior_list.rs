@@ -73,7 +73,7 @@ impl BehaviorRowSummary<'_> {
 }
 
 /// Refreshes the behavior list from the inspected character's last decision, sorting the rows by
-/// score with the skipped ones last. Each score bar is scaled to the decision's highest score.
+/// score with the skipped ones last. The decision's highest score fills a whole score bar.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
@@ -109,7 +109,7 @@ pub(super) fn refresh_behavior_list(
     for mut decision_age_text in &mut decision_age_texts {
         set_text_if_changed(&mut decision_age_text, &decision_age);
     }
-    let bar_scale = read_bar_scale(score_trace);
+    let full_bar_score = find_full_bar_score(score_trace);
     let mut ranked_rows: Vec<(Entity, f32)> = rows
         .iter()
         .filter_map(|row| {
@@ -156,11 +156,11 @@ pub(super) fn refresh_behavior_list(
                     TextTone::Dim.color()
                 };
                 score_meter.set_if_neq(Meter {
-                    fraction: summary.score().unwrap_or(0.0) / bar_scale,
+                    fraction: summary.score().unwrap_or(0.0) / full_bar_score,
                     color,
                 });
             } else if let Ok(mut bonus_node) = momentum_bonuses.get_mut(row_part) {
-                place_momentum_bonus(&mut bonus_node, summary, bar_scale);
+                place_momentum_bonus(&mut bonus_node, summary, full_bar_score);
             } else if let Ok((&row_text, mut text, mut text_color, mut node)) =
                 row_texts.get_mut(row_part)
             {
@@ -175,7 +175,7 @@ pub(super) fn refresh_behavior_list(
     }
 }
 
-fn read_bar_scale(score_trace: Option<&ScoreTrace>) -> f32 {
+fn find_full_bar_score(score_trace: Option<&ScoreTrace>) -> f32 {
     let highest_score = score_trace
         .into_iter()
         .flat_map(|score_trace| &score_trace.behavior_explanations)
@@ -188,11 +188,15 @@ fn read_bar_scale(score_trace: Option<&ScoreTrace>) -> f32 {
     }
 }
 
-fn place_momentum_bonus(bonus_node: &mut Mut<Node>, summary: BehaviorRowSummary, bar_scale: f32) {
+fn place_momentum_bonus(
+    bonus_node: &mut Mut<Node>,
+    summary: BehaviorRowSummary,
+    full_bar_score: f32,
+) {
     let momentum = summary
         .explanation
         .map_or(1.0, |explanation| explanation.momentum);
-    let bar_end = summary.score().unwrap_or(0.0) / bar_scale;
+    let bar_end = summary.score().unwrap_or(0.0) / full_bar_score;
     let is_shown = momentum > 1.0 && bar_end > 0.0;
     set_shown_if_changed(bonus_node, is_shown);
     if !is_shown {

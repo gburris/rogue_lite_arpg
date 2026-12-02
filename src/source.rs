@@ -39,6 +39,12 @@ impl Cooldown {
         (self.ready_at - now).max(0.0)
     }
 
+    /// The length of each wait before jitter.
+    #[cfg(feature = "dev")]
+    pub fn seconds(&self) -> f32 {
+        self.seconds
+    }
+
     /// The share of the wait left at virtual time `now`, from 1 just after a use to 0 once ready.
     /// A wait lengthened by jitter or a lock-out counts as full until it shortens past `seconds`.
     #[cfg(feature = "dev")]

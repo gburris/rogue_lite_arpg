@@ -14,28 +14,20 @@ use crate::prelude::*;
 pub(super) enum DebugLayer {
     Sight,
     Hints,
-    Tags,
-    Physics,
     Activity,
+    Physics,
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 5] = [
-        Self::Sight,
-        Self::Hints,
-        Self::Tags,
-        Self::Physics,
-        Self::Activity,
-    ];
+    pub(super) const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Activity, Self::Physics];
 
     /// The number key that shows or hides this layer while the workbench is open.
     fn key(self) -> KeyCode {
         match self {
             Self::Sight => KeyCode::Digit1,
             Self::Hints => KeyCode::Digit2,
-            Self::Tags => KeyCode::Digit6,
+            Self::Activity => KeyCode::Digit6,
             Self::Physics => KeyCode::Digit8,
-            Self::Activity => KeyCode::Digit9,
         }
     }
 
@@ -43,13 +35,13 @@ impl DebugLayer {
         match self {
             Self::Sight => "Sight",
             Self::Hints => "Hints",
-            Self::Tags => "Tags",
-            Self::Physics => "Physics",
             Self::Activity => "Activity",
+            Self::Physics => "Physics",
         }
     }
 
-    /// Turns this layer's gizmo groups on or off. Tags are UI, not gizmos.
+    /// Turns this layer's gizmo groups on or off. The Activity layer's tags are UI, so only its
+    /// rings are gizmos.
     pub(super) fn set_gizmos_enabled(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
             Self::Sight => config_store.config_mut::<SightGizmos>().0.enabled = enabled,
@@ -57,22 +49,17 @@ impl DebugLayer {
                 config_store.config_mut::<HintGizmos>().0.enabled = enabled;
                 config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
-            Self::Tags => {}
+            Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
                 config_store.config_mut::<CameraGizmos>().0.enabled = enabled;
             }
-            Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
         }
     }
 }
 
 const _: () = match DebugLayer::Sight {
-    DebugLayer::Sight
-    | DebugLayer::Hints
-    | DebugLayer::Tags
-    | DebugLayer::Physics
-    | DebugLayer::Activity => {}
+    DebugLayer::Sight | DebugLayer::Hints | DebugLayer::Activity | DebugLayer::Physics => {}
 };
 
 /// The layers shown, kept between runs in `dev.toml`. They stay drawn while the workbench is

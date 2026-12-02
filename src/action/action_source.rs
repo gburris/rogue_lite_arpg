@@ -107,6 +107,16 @@ pub struct ActionFailed {
     pub reason: ActionFailure,
 }
 
+/// One of a character's action sources, as dev views show it; see [`ActionStatus::list_sources`].
+#[cfg(feature = "dev")]
+#[derive(Clone, Copy, Debug)]
+pub struct ActionSourceInfo {
+    pub key: ActionKey,
+    pub source: Entity,
+    pub cooldown: Cooldown,
+    pub is_in_use: bool,
+}
+
 /// What [`ActionStatus`] reads of a character holding action sources.
 #[derive(QueryData)]
 struct ActionHolderData {
@@ -119,13 +129,6 @@ struct ActionHolderData {
 }
 
 impl ActionHolderDataItem<'_, '_> {
-    #[cfg(feature = "dev")]
-    fn equipped_sources(&self) -> impl Iterator<Item = Entity> {
-        [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
-            .into_iter()
-            .filter_map(|equipment_slot| equipment_slot.equipped(self.mainhand, self.offhand))
-    }
-
     fn ability_sources(&self) -> impl Iterator<Item = Entity> {
         self.abilities.into_iter().flat_map(Abilities::iter)
     }
@@ -214,20 +217,34 @@ impl ActionStatus<'_, '_> {
         self.is_using_any_matching(holder, |_| true)
     }
 
-    /// The largest share of a cooldown left among `holder`'s action sources; see
-    /// [`Cooldown::fraction_remaining`].
+    /// Each of `holder`'s action sources, its equipped items first.
     #[cfg(feature = "dev")]
-    pub fn largest_cooldown_fraction_remaining(&self, holder: Entity) -> f32 {
+    pub fn list_sources(&self, holder: Entity) -> Vec<ActionSourceInfo> {
         let Ok(holder) = self.holders.get(holder) else {
-            return 0.0;
+            return Vec::new();
         };
-        let now = self.time.elapsed_secs();
-        holder
-            .equipped_sources()
-            .chain(holder.ability_sources())
-            .filter_map(|source| self.sources.get(source).ok())
-            .map(|source| source.cooldown.fraction_remaining(now))
-            .fold(0.0, f32::max)
+        let equipped_sources = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
+            .into_iter()
+            .filter_map(|equipment_slot| {
+                let source = equipment_slot.equipped(holder.mainhand, holder.offhand)?;
+                Some((ActionKey::Equipped(equipment_slot), source))
+            });
+        let ability_sources = holder.ability_sources().filter_map(|source| {
+            let &ability = self.sources.get(source).ok()?.ability?;
+            Some((ActionKey::Ability(ability), source))
+        });
+        equipped_sources
+            .chain(ability_sources)
+            .filter_map(|(key, source)| {
+                let source_data = self.sources.get(source).ok()?;
+                Some(ActionSourceInfo {
+                    key,
+                    source,
+                    cooldown: *source_data.cooldown,
+                    is_in_use: source_data.is_in_use,
+                })
+            })
+            .collect()
     }
 
     /// The action source `holder` would use for `key` now, or why it can't.

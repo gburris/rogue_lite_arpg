@@ -26,6 +26,8 @@ pub mod prelude {
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
     };
+    #[cfg(feature = "dev")]
+    pub use super::motion::MotionSources;
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
     pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
     #[cfg(feature = "dev")]

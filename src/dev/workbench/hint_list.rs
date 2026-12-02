@@ -11,7 +11,8 @@ use super::selection::draw_selection_ring;
 use super::widgets::{dim_label, dim_mono_text, dot, plain_text, set_text_if_changed};
 use crate::prelude::*;
 
-/// The neutral wash behind the hint row under the pointer, unlike the blue of a running behavior.
+/// The faint background of the hint row under the pointer, gray so it isn't mistaken for the blue
+/// of a running behavior's row.
 const HOVERED_ROW_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.08);
 
 /// The rows of the inspector's hint list.

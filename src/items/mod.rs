@@ -65,3 +65,16 @@ pub enum ItemKind {
     Tome,
     Shield,
 }
+
+impl ItemKind {
+    /// One-word label for debug displays.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Melee => "Melee",
+            Self::Staff => "Staff",
+            Self::Potion => "Potion",
+            Self::Tome => "Tome",
+            Self::Shield => "Shield",
+        }
+    }
+}

@@ -1,4 +1,4 @@
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::TAU;
 
 use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
@@ -39,8 +39,8 @@ const HINT_RING_HALF_SIZE: Vec2 = Vec2::new(12.0, 5.0);
 /// Half the width and height of the activity ring under a character's feet.
 pub(super) const ACTIVITY_RING_HALF_SIZE: Vec2 = Vec2::new(15.0, 6.0);
 
-/// Width of the activity rings' lines, in screen pixels: wider than other gizmos, since the rings
-/// are read at a glance across a crowd.
+/// Width of the activity rings' lines, in screen pixels: wider than [`LINE_WIDTH`], since the
+/// rings are read at a glance across a crowd.
 const ACTIVITY_RING_LINE_WIDTH: f32 = 3.0;
 
 /// The share of each dash period that a dashed ring's dash fills.
@@ -67,9 +67,7 @@ pub(super) struct HintGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 
-/// The gizmo group of the Activity layer: a ring under each character with a brain showing its
-/// activity, which is its motion, whether a committed behavior holds a slot, and how ready its
-/// actions are.
+/// The gizmo group of the Activity layer's rings; see [`draw_activity_rings`].
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct ActivityRingGizmos;
 
@@ -78,8 +76,9 @@ pub(super) struct ActivityRingGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct SelectionGizmos;
 
-/// Gives every gizmo group the workbench shows the shared line style and the physics layer its
-/// palette, and hides the layers' groups until the game shows them.
+/// Gives every gizmo group the workbench shows the shared line style, the activity rings their
+/// wider line and the physics layer its palette, and hides the layers' groups until the game shows
+/// them.
 pub(super) fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<SightGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HintGizmos>(&mut config_store, GizmoLineStyle::Solid);
@@ -293,24 +292,16 @@ fn draw_untracked_hint_ring(
 
 /// Draws a ring under each character with a brain in its motion's color: dashed while its
 /// behaviors are continuously scored, and solid while a committed behavior holds either slot.
-/// Counterclockwise from its bottom, the ring is bright, then faint for the largest share of a
-/// cooldown left among its action sources. Every action source counts, including a repeating one
-/// like the bat's breath; motion sources don't. A white tick across its bottom marks a use in
-/// progress.
 pub(super) fn draw_activity_rings(
     mut gizmos: Gizmos<ActivityRingGizmos>,
     characters: Query<(Entity, &Transform, &Brain)>,
-    actions: ActionStatus,
     selection: Selection,
 ) {
-    const BOTTOM_ANGLE: f32 = -FRAC_PI_2;
     const DASHES_PER_TURN: usize = 12;
-    const IN_USE_TICK_HALF_LENGTH: f32 = 5.0;
     for (character, transform, brain) in &characters {
         let emphasis = selection.emphasis(character);
         let feet = feet_position(transform.translation.xy());
         let color = brain.motion().map_or(GRAY, motion_color);
-        let ready_sweep = TAU * (1.0 - actions.largest_cooldown_fraction_remaining(character));
         let dashes = DashPattern {
             dashes_per_turn: DASHES_PER_TURN,
             dash_share: if brain.has_committed_behavior() {
@@ -319,26 +310,15 @@ pub(super) fn draw_activity_rings(
                 DASH_SHARE_OF_PERIOD
             },
         };
-        // The bright arc goes over the faint full ring, so their dashes line up.
-        for (sweep, arc_color) in [(TAU, color.dim), (ready_sweep, color.bright)] {
-            draw_dashed_ellipse_arc(
-                &mut gizmos,
-                feet,
-                ACTIVITY_RING_HALF_SIZE,
-                BOTTOM_ANGLE,
-                sweep,
-                dashes,
-                fade(arc_color, emphasis),
-            );
-        }
-        if actions.is_using_any(character) {
-            let bottom = point_on_ellipse(feet, ACTIVITY_RING_HALF_SIZE, BOTTOM_ANGLE);
-            gizmos.line_2d(
-                bottom + Vec2::Y * IN_USE_TICK_HALF_LENGTH,
-                bottom - Vec2::Y * IN_USE_TICK_HALF_LENGTH,
-                fade(Color::WHITE, emphasis),
-            );
-        }
+        draw_dashed_ellipse_arc(
+            &mut gizmos,
+            feet,
+            ACTIVITY_RING_HALF_SIZE,
+            0.0,
+            TAU,
+            dashes,
+            fade(color.bright, emphasis),
+        );
     }
 }
 

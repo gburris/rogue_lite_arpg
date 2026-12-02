@@ -19,9 +19,9 @@ pub(super) use self::considerations::{
     within_reach,
 };
 pub use self::considerations::{Action, BrainDefinition};
-#[cfg(feature = "dev")]
-pub use self::decide::BrainFrozen;
 pub use self::decide::ScoreTrace;
+#[cfg(feature = "dev")]
+pub use self::decide::{BrainFrozen, BrainStep};
 use self::decide::{RunningBehavior, schedule_first_decision};
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
@@ -316,4 +316,11 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(BrainSystems::Execute),
             ),
         );
+    #[cfg(feature = "dev")]
+    app.add_systems(
+        Update,
+        decide::step_frozen_brains
+            .after(decide::decide_behavior)
+            .in_set(BrainSystems::Decision),
+    );
 }

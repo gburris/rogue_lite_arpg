@@ -93,6 +93,12 @@ pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, froze
     }
 }
 
+/// Makes a frozen character's brain decide once; see [`BrainStep`].
+#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
+    commands.entity(character).try_insert(BrainStep);
+}
+
 /// Makes a character immune to all damage, or vulnerable again; see [`DevMode`].
 pub(super) fn set_invincible(commands: &mut Commands, character: Entity, invincible: bool) {
     commands

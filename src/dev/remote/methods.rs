@@ -245,6 +245,13 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
             setup::freeze_brain,
         )
         .method(
+            "game/step_brain",
+            "{entity}",
+            "Makes a brain frozen by game/freeze_brain decide once, on the next frame the game \
+             isn't paused. `entity` comes from game/snapshot.",
+            setup::step_brain,
+        )
+        .method(
             "game/give_item",
             "{item}",
             "Adds a new item to the player's inventory and returns its entity. `item` is one of \

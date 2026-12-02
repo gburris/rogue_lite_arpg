@@ -239,6 +239,29 @@ pub(super) fn freeze_brain(
 }
 
 #[derive(Deserialize)]
+struct StepBrainParams {
+    entity: u64,
+}
+
+pub(super) fn step_brain(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    frozen_brains: Query<(), (With<Brain>, With<BrainFrozen>)>,
+) -> BrpResult {
+    let StepBrainParams { entity } = parse_params(params)?;
+
+    let character = parse_entity(entity)?;
+    if !frozen_brains.contains(character) {
+        return Err(invalid_params(format!(
+            "entity {entity} has no frozen brain"
+        )));
+    }
+    sandbox::step_brain(&mut commands, character);
+
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
 struct GiveItemParams {
     item: String,
 }

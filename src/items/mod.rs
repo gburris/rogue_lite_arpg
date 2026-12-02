@@ -68,6 +68,7 @@ pub enum ItemKind {
 
 impl ItemKind {
     /// One-word label for debug displays.
+    #[cfg(feature = "dev")]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Melee => "Melee",

@@ -219,32 +219,35 @@ impl ActionStatus<'_, '_> {
 
     /// Each of `holder`'s action sources, its equipped items first.
     #[cfg(feature = "dev")]
-    pub fn list_sources(&self, holder: Entity) -> Vec<ActionSourceInfo> {
-        let Ok(holder) = self.holders.get(holder) else {
-            return Vec::new();
-        };
+    pub fn list_sources(&self, holder: Entity) -> impl Iterator<Item = ActionSourceInfo> + '_ {
+        let holder = self.holders.get(holder).ok();
+        let mainhand = holder.as_ref().and_then(|holder| holder.mainhand);
+        let offhand = holder.as_ref().and_then(|holder| holder.offhand);
+        let abilities = holder.as_ref().and_then(|holder| holder.abilities);
         let equipped_sources = [EquipmentSlot::Mainhand, EquipmentSlot::Offhand]
             .into_iter()
-            .filter_map(|equipment_slot| {
-                let source = equipment_slot.equipped(holder.mainhand, holder.offhand)?;
-                Some((ActionKey::Equipped(equipment_slot), source))
+            .filter_map(move |equipment_slot| {
+                let source = self
+                    .sources
+                    .get(equipment_slot.equipped(mainhand, offhand)?)
+                    .ok()?;
+                Some(describe_action_source(
+                    ActionKey::Equipped(equipment_slot),
+                    &source,
+                ))
             });
-        let ability_sources = holder.ability_sources().filter_map(|source| {
-            let &ability = self.sources.get(source).ok()?.ability?;
-            Some((ActionKey::Ability(ability), source))
-        });
-        equipped_sources
-            .chain(ability_sources)
-            .filter_map(|(key, source)| {
-                let source_data = self.sources.get(source).ok()?;
-                Some(ActionSourceInfo {
-                    key,
-                    source,
-                    cooldown: *source_data.cooldown,
-                    is_in_use: source_data.is_in_use,
-                })
-            })
-            .collect()
+        let ability_sources =
+            abilities
+                .into_iter()
+                .flat_map(Abilities::iter)
+                .filter_map(move |source| {
+                    let source = self.sources.get(source).ok()?;
+                    Some(describe_action_source(
+                        ActionKey::Ability(*source.ability?),
+                        &source,
+                    ))
+                });
+        equipped_sources.chain(ability_sources)
     }
 
     /// The action source `holder` would use for `key` now, or why it can't.
@@ -301,6 +304,16 @@ impl ActionStatus<'_, '_> {
     fn source_data(&self, holder: Entity, key: ActionKey) -> Option<ActionSourceDataItem<'_, '_>> {
         let entity = self.source_entity(holder, key)?;
         self.sources.get(entity).ok()
+    }
+}
+
+#[cfg(feature = "dev")]
+fn describe_action_source(key: ActionKey, source: &ActionSourceDataItem) -> ActionSourceInfo {
+    ActionSourceInfo {
+        key,
+        source: source.entity,
+        cooldown: *source.cooldown,
+        is_in_use: source.is_in_use,
     }
 }
 

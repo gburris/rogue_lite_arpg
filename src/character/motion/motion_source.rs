@@ -26,6 +26,7 @@ pub enum MotionKey {
 
 impl MotionKey {
     /// One-word label for debug displays.
+    #[cfg(feature = "dev")]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Idle => "Idle",

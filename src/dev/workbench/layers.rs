@@ -72,7 +72,7 @@ pub(super) struct LayerSettings {
 }
 
 impl LayerSettings {
-    fn shows(&self, layer: DebugLayer) -> bool {
+    pub(super) fn shows(&self, layer: DebugLayer) -> bool {
         self.shown_layers.contains(&layer)
     }
 

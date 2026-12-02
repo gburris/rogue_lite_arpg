@@ -84,7 +84,7 @@ pub(super) fn refresh_enemy_tags(
 ) {
     let selected_character = selection.selected_character();
     for (tag, tag_of, mut border_color, mut z_index) in &mut tags {
-        let enemy = tag_of.enemy;
+        let enemy = tag_of.enemy();
         let Ok((brain, running_motion)) = enemies.get(enemy) else {
             continue;
         };
@@ -137,10 +137,13 @@ pub(super) fn place_tags_above_enemies(
         return;
     };
     for (tag_of, computed_node, mut ui_transform, mut visibility) in &mut tags {
-        let anchor = enemies.get(tag_of.enemy).ok().and_then(|enemy_transform| {
-            let head = enemy_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_ENEMY;
-            camera.world_to_viewport(camera_transform, head).ok()
-        });
+        let anchor = enemies
+            .get(tag_of.enemy())
+            .ok()
+            .and_then(|enemy_transform| {
+                let head = enemy_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_ENEMY;
+                camera.world_to_viewport(camera_transform, head).ok()
+            });
         let size = computed_node.size() * computed_node.inverse_scale_factor();
         let Some(anchor) = anchor.filter(|_| size.x > 0.0) else {
             visibility.set_if_neq(Visibility::Hidden);

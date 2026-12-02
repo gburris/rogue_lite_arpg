@@ -4,6 +4,7 @@ use bevy::feathers::constants::size;
 use bevy::prelude::*;
 
 use super::colors::fade;
+use super::layers::{DebugLayer, LayerSettings};
 use super::selection::Selection;
 use super::tags::EnemyTagOf;
 use super::widgets::{TextTone, mono_text};
@@ -32,7 +33,7 @@ pub(super) struct CooldownWheelRow;
 /// source's name beside it. Its outline and name turn white while the source is in use.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct CooldownWheel {
-    source: WheelSource,
+    source_key: WheelSourceKey,
 }
 
 /// The disc of a [`CooldownWheel`].
@@ -48,18 +49,18 @@ pub(super) struct CooldownWheelLabel;
 #[derive(Component, Clone, Debug, Deref, DerefMut)]
 pub(super) struct UseFlash(Timer);
 
-/// The source a [`CooldownWheel`] shows.
+/// The key of the source a [`CooldownWheel`] shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WheelSource {
+enum WheelSourceKey {
     Action { action_key: ActionKey },
     Motion { motion_key: MotionKey },
 }
 
 /// What a [`CooldownWheel`] shows of its source.
 #[derive(Clone, Copy, Debug)]
-struct CooldownWheelSummary {
-    source: WheelSource,
-    source_entity: Entity,
+pub(super) struct CooldownWheelSummary {
+    source_key: WheelSourceKey,
+    source: Entity,
     fraction_remaining: f32,
     is_in_use: bool,
 }
@@ -89,8 +90,9 @@ pub(super) fn refresh_cooldown_wheels(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
     tags: Query<(Entity, &EnemyTagOf)>,
-    enemies: Query<(&Brain, Option<&MotionSources>)>,
+    enemies: Query<(Option<&MotionSources>, Option<&RunningMotion>)>,
     motion_sources: Query<(&MotionKey, &Cooldown)>,
+    motion_keys: Query<&MotionKey>,
     items: Query<&Item>,
     use_flashes: Query<(), With<UseFlash>>,
     actions: ActionStatus,
@@ -100,11 +102,12 @@ pub(super) fn refresh_cooldown_wheels(
     wheels: Query<&CooldownWheel>,
     mut discs: Query<(&mut BackgroundGradient, &mut BorderColor), With<CooldownWheelDisc>>,
     mut labels: Query<&mut TextColor, With<CooldownWheelLabel>>,
+    mut summaries: Local<Vec<CooldownWheelSummary>>,
 ) {
     let now = virtual_time.elapsed_secs();
     for (tag, tag_of) in &tags {
         let enemy = tag_of.enemy();
-        let Ok((brain, enemy_motion_sources)) = enemies.get(enemy) else {
+        let Ok((enemy_motion_sources, running_motion)) = enemies.get(enemy) else {
             continue;
         };
         let Some((row, row_children)) = children
@@ -113,15 +116,17 @@ pub(super) fn refresh_cooldown_wheels(
         else {
             continue;
         };
+        let running_motion_key = running_motion
+            .and_then(|running_motion| motion_keys.get(running_motion.get()).ok())
+            .copied();
         let action_wheels = actions
             .list_sources(enemy)
-            .into_iter()
             .filter(|source_info| source_info.cooldown.seconds() > 0.0)
             .map(|source_info| CooldownWheelSummary {
-                source: WheelSource::Action {
+                source_key: WheelSourceKey::Action {
                     action_key: source_info.key,
                 },
-                source_entity: source_info.source,
+                source: source_info.source,
                 fraction_remaining: source_info.cooldown.fraction_remaining(now),
                 is_in_use: source_info.is_in_use || use_flashes.contains(source_info.source),
             });
@@ -131,33 +136,37 @@ pub(super) fn refresh_cooldown_wheels(
             .filter_map(|source| {
                 let (&motion_key, cooldown) = motion_sources.get(source).ok()?;
                 (cooldown.seconds() > 0.0).then(|| CooldownWheelSummary {
-                    source: WheelSource::Motion { motion_key },
-                    source_entity: source,
+                    source_key: WheelSourceKey::Motion { motion_key },
+                    source,
                     fraction_remaining: cooldown.fraction_remaining(now),
-                    is_in_use: brain.motion() == Some(motion_key),
+                    is_in_use: running_motion_key == Some(motion_key),
                 })
             });
-        let summaries: Vec<CooldownWheelSummary> = action_wheels.chain(motion_wheels).collect();
+        summaries.clear();
+        summaries.extend(action_wheels.chain(motion_wheels));
         let row_wheels = row_children.map_or(&[][..], |row_wheels| &row_wheels[..]);
         let wheels_match_sources = row_wheels.len() == summaries.len()
-            && row_wheels.iter().zip(&summaries).all(|(&wheel, summary)| {
-                wheels
-                    .get(wheel)
-                    .is_ok_and(|wheel| wheel.source == summary.source)
-            });
+            && row_wheels
+                .iter()
+                .zip(summaries.iter())
+                .all(|(&wheel, summary)| {
+                    wheels
+                        .get(wheel)
+                        .is_ok_and(|wheel| wheel.source_key == summary.source_key)
+                });
         if !wheels_match_sources {
             commands.entity(row).despawn_related::<Children>();
-            for summary in &summaries {
-                let name = name_wheel_source(*summary, &items);
-                commands.spawn_scene(cooldown_wheel(row, summary.source, name));
+            for &summary in &*summaries {
+                let name = name_wheel_source(summary, &items);
+                commands.spawn_scene(cooldown_wheel(row, summary.source_key, name));
             }
             continue;
         }
         let emphasis = selection.emphasis(enemy);
-        for (&wheel, &summary) in row_wheels.iter().zip(&summaries) {
+        for (&wheel, &summary) in row_wheels.iter().zip(summaries.iter()) {
             for wheel_part in children.iter_descendants(wheel) {
                 if let Ok((mut gradient, mut border)) = discs.get_mut(wheel_part) {
-                    gradient.set_if_neq(fill_wheel_disc(summary.fraction_remaining, emphasis));
+                    fill_wheel_disc(&mut gradient, summary.fraction_remaining, emphasis);
                     border.set_if_neq(BorderColor::all(fade(summary.outline_color(), emphasis)));
                 } else if let Ok(mut label_color) = labels.get_mut(wheel_part) {
                     let color = fade(summary.label_tone().color(), emphasis);
@@ -169,13 +178,14 @@ pub(super) fn refresh_cooldown_wheels(
 }
 
 /// Starts a [`UseFlash`] on the action source of each use that takes effect for a character with a
-/// brain.
+/// brain, while the Activity layer is shown.
 pub(super) fn on_action_took_effect(
     took_effect: On<ActionTookEffect>,
     mut commands: Commands,
+    layer_settings: Res<LayerSettings>,
     brains: Query<(), With<Brain>>,
 ) {
-    if brains.contains(took_effect.holder) {
+    if layer_settings.shows(DebugLayer::Activity) && brains.contains(took_effect.holder) {
         commands
             .entity(took_effect.source)
             .try_insert(UseFlash(Timer::from_seconds(
@@ -198,9 +208,9 @@ pub(super) fn tick_use_flashes(
     }
 }
 
-fn cooldown_wheel(row: Entity, source: WheelSource, name: String) -> impl Scene {
+fn cooldown_wheel(row: Entity, source_key: WheelSourceKey, name: String) -> impl Scene {
     bsn! {
-        ~{CooldownWheel { source }}
+        ~{CooldownWheel { source_key }}
         ChildOf(row)
         Node {
             align_items: AlignItems::Center,
@@ -229,32 +239,42 @@ fn cooldown_wheel(row: Entity, source: WheelSource, name: String) -> impl Scene 
 
 /// The name a wheel shows: the equipped item's kind, the ability or the motion.
 fn name_wheel_source(summary: CooldownWheelSummary, items: &Query<&Item>) -> String {
-    match summary.source {
-        WheelSource::Action {
+    match summary.source_key {
+        WheelSourceKey::Action {
             action_key: ActionKey::Equipped(equipment_slot),
-        } => items.get(summary.source_entity).map_or_else(
+        } => items.get(summary.source).map_or_else(
             |_| equipment_slot.to_string(),
             |item| item.kind.name().to_owned(),
         ),
-        WheelSource::Action {
+        WheelSourceKey::Action {
             action_key: action_key @ ActionKey::Ability(_),
         } => action_key.to_string(),
-        WheelSource::Motion { motion_key } => motion_key.name().to_owned(),
+        WheelSourceKey::Motion { motion_key } => motion_key.name().to_owned(),
     }
 }
 
-/// A wheel disc filled clockwise from the top for the share of the wait that has passed.
-fn fill_wheel_disc(fraction_remaining: f32, emphasis: f32) -> BackgroundGradient {
+/// Fills a wheel disc clockwise from the top for the share of the wait that has passed, changing
+/// its gradient only when the fill does.
+fn fill_wheel_disc(gradient: &mut Mut<BackgroundGradient>, fraction_remaining: f32, emphasis: f32) {
     let passed_angle = TAU * (1.0 - fraction_remaining);
     let passed = fade(TextTone::Main.color(), emphasis);
     let waiting = fade(WHEEL_WAITING_COLOR, emphasis);
-    BackgroundGradient::from(ConicGradient::new(
-        UiPosition::CENTER,
-        vec![
-            AngularColorStop::new(passed, 0.0),
-            AngularColorStop::new(passed, passed_angle),
-            AngularColorStop::new(waiting, passed_angle),
-            AngularColorStop::new(waiting, TAU),
-        ],
-    ))
+    let stops = [
+        AngularColorStop::new(passed, 0.0),
+        AngularColorStop::new(passed, passed_angle),
+        AngularColorStop::new(waiting, passed_angle),
+        AngularColorStop::new(waiting, TAU),
+    ];
+    if let [Gradient::Conic(conic)] = &gradient.0[..]
+        && conic.stops == stops
+    {
+        return;
+    }
+    if let [Gradient::Conic(conic)] = &mut gradient.0[..] {
+        conic.stops.clear();
+        conic.stops.extend(stops);
+    } else {
+        **gradient =
+            BackgroundGradient::from(ConicGradient::new(UiPosition::CENTER, stops.to_vec()));
+    }
 }

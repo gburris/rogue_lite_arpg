@@ -237,6 +237,14 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
             setup::set_invincible,
         )
         .method(
+            "game/freeze_brain",
+            "{entity, frozen}",
+            "Stops a character's brain from deciding, or lets it decide again. What its slots hold \
+             keeps running, and a committed behavior still ends when what it ran finishes. \
+             `entity` comes from game/snapshot.",
+            setup::freeze_brain,
+        )
+        .method(
             "game/give_item",
             "{item}",
             "Adds a new item to the player's inventory and returns its entity. `item` is one of \

@@ -217,6 +217,28 @@ pub(super) fn set_invincible(
 }
 
 #[derive(Deserialize)]
+struct FreezeBrainParams {
+    entity: u64,
+    frozen: bool,
+}
+
+pub(super) fn freeze_brain(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    brains: Query<(), With<Brain>>,
+) -> BrpResult {
+    let FreezeBrainParams { entity, frozen } = parse_params(params)?;
+
+    let character = parse_entity(entity)?;
+    if !brains.contains(character) {
+        return Err(invalid_params(format!("entity {entity} has no brain")));
+    }
+    sandbox::set_brain_frozen(&mut commands, character, frozen);
+
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
 struct GiveItemParams {
     item: String,
 }

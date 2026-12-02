@@ -83,6 +83,16 @@ pub(super) fn defeat_character(commands: &mut Commands, character: Entity, healt
     });
 }
 
+/// Stops a character's brain from deciding, or lets it decide again; see [`BrainFrozen`].
+#[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, frozen: bool) {
+    if frozen {
+        commands.entity(character).try_insert(BrainFrozen);
+    } else {
+        commands.entity(character).try_remove::<BrainFrozen>();
+    }
+}
+
 /// Makes a character immune to all damage, or vulnerable again; see [`DevMode`].
 pub(super) fn set_invincible(commands: &mut Commands, character: Entity, invincible: bool) {
     commands

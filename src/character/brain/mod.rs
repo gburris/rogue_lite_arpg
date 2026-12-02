@@ -19,6 +19,8 @@ pub(super) use self::considerations::{
     within_reach,
 };
 pub use self::considerations::{Action, BrainDefinition};
+#[cfg(feature = "dev")]
+pub use self::decide::BrainFrozen;
 pub use self::decide::ScoreTrace;
 use self::decide::{RunningBehavior, schedule_first_decision};
 use self::engine::{Availability, validate_brain};
@@ -37,8 +39,8 @@ const DECISION_PERIOD: f32 = 0.1;
 
 /// A character's utility brain: its static definition, the behaviors running in its motion and
 /// action slots, and its start roll retry delays. Only [`decide`] changes which behaviors it holds,
-/// every [`DECISION_PERIOD`] with a random per-brain offset. Its requests start and stop the
-/// game's motions and actions, which report back with
+/// every [`DECISION_PERIOD`] with a random per-brain offset unless frozen (see [`BrainFrozen`]).
+/// Its requests start and stop the game's motions and actions, which report back with
 /// [`MotionFinished`], [`MotionFailed`], [`ActionFinished`] or [`ActionFailed`].
 #[derive(Component, Debug)]
 #[component(on_add = schedule_first_decision)]

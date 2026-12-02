@@ -40,7 +40,7 @@ impl RunningBehavior {
     }
 }
 
-type DecidingBrains<'world, 'state> = Query<
+type DecidingBrains<'world, 'state, Filter = ()> = Query<
     'world,
     'state,
     (
@@ -48,7 +48,20 @@ type DecidingBrains<'world, 'state> = Query<
         DecisionInputComponents,
         Option<&'static mut ScoreTrace>,
     ),
+    Filter,
 >;
+
+/// The brains whose scheduled decisions run: in dev builds, those without [`BrainFrozen`].
+#[cfg(feature = "dev")]
+type PacedBrainFilter = Without<BrainFrozen>;
+#[cfg(not(feature = "dev"))]
+type PacedBrainFilter = ();
+
+/// Dev only: keeps a character's brain from deciding, so the behaviors in its slots keep running.
+/// A committed behavior still ends when what it ran finishes, leaving its slots empty.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct BrainFrozen;
 
 /// Debug readout of a brain's last decision: one explanation per behavior, in
 /// definition order. Only brains carrying it pay for the explanations.
@@ -120,13 +133,16 @@ pub(super) struct DecisionCommands<'w, 's> {
     time: Res<'w, Time<Virtual>>,
     queries: DecisionQueries<'w, 's>,
     brains: DecidingBrains<'w, 's>,
+    #[cfg(feature = "dev")]
+    frozen_brains: Query<'w, 's, (), With<BrainFrozen>>,
     #[cfg(feature = "dev_tools")]
     decision_stats: ResMut<'w, DecisionStats>,
 }
 
 impl DecisionCommands<'_, '_> {
     /// Ends `character`'s committed behavior that ran what finished (see
-    /// [`Brain::finish_committed_behavior`]) and, if one ended, decides again at once.
+    /// [`Brain::finish_committed_behavior`]) and, if one ended, decides again at once unless the
+    /// brain is frozen.
     pub(super) fn finish_and_redecide(
         &mut self,
         character: Entity,
@@ -136,6 +152,10 @@ impl DecisionCommands<'_, '_> {
             return;
         };
         if !brain.finish_committed_behavior(ran_what_finished) {
+            return;
+        }
+        #[cfg(feature = "dev")]
+        if self.frozen_brains.contains(character) {
             return;
         }
         let inputs = DecisionInputs {
@@ -161,7 +181,7 @@ impl DecisionCommands<'_, '_> {
 pub(super) fn decide_behavior(
     time: Res<Time<Virtual>>,
     queries: DecisionQueries,
-    mut brains: DecidingBrains,
+    mut brains: DecidingBrains<PacedBrainFilter>,
     #[cfg(feature = "dev_tools")] mut decision_stats: ResMut<DecisionStats>,
 ) {
     let now = time.elapsed_secs();

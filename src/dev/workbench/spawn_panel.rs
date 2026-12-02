@@ -14,37 +14,37 @@ use super::widgets::on_workbench_control_clicked;
 use crate::dev::sandbox::spawn_enemies;
 use crate::prelude::*;
 
-/// How often a held [`SpawnBrush`] places another enemy, in real time.
-const BRUSH_REPEAT_INTERVAL: Duration = Duration::from_millis(300);
+/// How often a held [`SpawnTool`] places another enemy, in real time.
+const SPAWN_REPEAT_INTERVAL: Duration = Duration::from_millis(300);
 
 /// The enemy kind a left click on the world places, chosen in the Spawn panel. While the workbench
 /// has one, clicks spawn enemies instead of selecting characters.
 #[derive(Component, Clone, Copy, Debug)]
-pub(super) struct SpawnBrush {
+pub(super) struct SpawnTool {
     kind: EnemyKind,
 }
 
-/// A press of the [`SpawnBrush`] that began over the world, held until the left button is
+/// A drag of the [`SpawnTool`] that began over the world, held until the left button is
 /// released. It counts down to the next enemy it places.
 #[derive(Component, Clone, Debug, Deref, DerefMut)]
-pub(super) struct SpawnBrushStroke(Timer);
+pub(super) struct SpawnToolDrag(Timer);
 
-impl Default for SpawnBrushStroke {
+impl Default for SpawnToolDrag {
     fn default() -> Self {
-        Self(Timer::new(BRUSH_REPEAT_INTERVAL, TimerMode::Repeating))
+        Self(Timer::new(SPAWN_REPEAT_INTERVAL, TimerMode::Repeating))
     }
 }
 
-/// A Spawn panel button that chooses `kind` for the [`SpawnBrush`], or clears the brush when
-/// `kind` is already chosen.
+/// A Spawn panel button that chooses `kind` for the [`SpawnTool`], or clears the tool when `kind`
+/// is already chosen.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct SpawnKindButton {
     kind: EnemyKind,
 }
 
-/// Places the brush's enemy kind at the cursor when a press over the world begins, then again
-/// each [`BRUSH_REPEAT_INTERVAL`] while it is held and the cursor stays off the panels.
-pub(super) fn spawn_enemies_with_brush(
+/// Places the spawn tool's enemy kind at the cursor when a press over the world begins, then
+/// again each [`SPAWN_REPEAT_INTERVAL`] while it is held and the cursor stays off the panels.
+pub(super) fn spawn_enemies_with_tool(
     mut commands: Commands,
     mouse_input: Res<ButtonInput<MouseButton>>,
     real_time: Res<Time<Real>>,
@@ -53,22 +53,20 @@ pub(super) fn spawn_enemies_with_brush(
     parents: Query<&ChildOf>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
-    mut brushes: Query<(Entity, &SpawnBrush, Option<&mut SpawnBrushStroke>), With<Workbench>>,
+    mut spawn_tools: Query<(Entity, &SpawnTool, Option<&mut SpawnToolDrag>), With<Workbench>>,
 ) {
     let is_over_workbench = is_pointer_over_workbench(&hover_map, &workbench_nodes, &parents);
-    for (workbench, brush, stroke) in &mut brushes {
-        let should_spawn = match stroke {
-            Some(mut stroke) => stroke.tick(real_time.delta()).just_finished(),
+    for (workbench, spawn_tool, drag) in &mut spawn_tools {
+        let should_spawn = match drag {
+            Some(mut drag) => drag.tick(real_time.delta()).just_finished(),
             None if mouse_input.just_pressed(MouseButton::Left) && !is_over_workbench => {
-                commands
-                    .entity(workbench)
-                    .insert(SpawnBrushStroke::default());
+                commands.entity(workbench).insert(SpawnToolDrag::default());
                 true
             }
             None => false,
         };
         if mouse_input.just_released(MouseButton::Left) {
-            commands.entity(workbench).remove::<SpawnBrushStroke>();
+            commands.entity(workbench).remove::<SpawnToolDrag>();
         }
         if !should_spawn || is_over_workbench {
             continue;
@@ -81,25 +79,25 @@ pub(super) fn spawn_enemies_with_brush(
         else {
             continue;
         };
-        spawn_enemies(&mut commands, brush.kind, [spawn_position]);
+        spawn_enemies(&mut commands, spawn_tool.kind, [spawn_position]);
     }
 }
 
-/// Highlights the button of the kind the [`SpawnBrush`] places.
-pub(super) fn match_spawn_kind_buttons_to_brush(
-    brushes: Query<&SpawnBrush>,
+/// Highlights the button of the kind the [`SpawnTool`] places.
+pub(super) fn match_spawn_kind_buttons_to_tool(
+    spawn_tools: Query<&SpawnTool>,
     mut spawn_kind_buttons: Query<(&SpawnKindButton, &mut ButtonVariant)>,
 ) {
-    let brush_kind = brushes.iter().next().map(|brush| brush.kind);
+    let tool_kind = spawn_tools.iter().next().map(|spawn_tool| spawn_tool.kind);
     for (spawn_kind_button, mut variant) in &mut spawn_kind_buttons {
         variant.set_if_neq(ButtonVariant::selected(
-            brush_kind == Some(spawn_kind_button.kind),
+            tool_kind == Some(spawn_kind_button.kind),
         ));
     }
 }
 
 /// The Spawn panel, with one [`SpawnKindButton`] per enemy kind.
-pub(super) fn spawn_palette() -> impl Scene {
+pub(super) fn spawn_panel() -> impl Scene {
     let spawn_kind_buttons: Vec<_> = EnemyKind::ALL
         .iter()
         .map(|&kind| spawn_kind_button(kind))
@@ -122,16 +120,15 @@ fn spawn_kind_button(kind: EnemyKind) -> impl Scene {
 
 fn on_spawn_kind_pressed(
     kind: EnemyKind,
-) -> impl Fn(On<Activate>, Commands, Query<(Entity, Option<&SpawnBrush>), With<Workbench>>) + Clone
-{
+) -> impl Fn(On<Activate>, Commands, Query<(Entity, Option<&SpawnTool>), With<Workbench>>) + Clone {
     move |_, mut commands, workbenches| {
-        for (workbench, brush) in &workbenches {
-            if brush.is_some_and(|brush| brush.kind == kind) {
+        for (workbench, spawn_tool) in &workbenches {
+            if spawn_tool.is_some_and(|spawn_tool| spawn_tool.kind == kind) {
                 commands
                     .entity(workbench)
-                    .remove::<(SpawnBrush, SpawnBrushStroke)>();
+                    .remove::<(SpawnTool, SpawnToolDrag)>();
             } else {
-                commands.entity(workbench).insert(SpawnBrush { kind });
+                commands.entity(workbench).insert(SpawnTool { kind });
             }
         }
     }

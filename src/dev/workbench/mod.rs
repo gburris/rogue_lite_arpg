@@ -7,7 +7,7 @@ mod hint_list;
 mod inspector;
 mod layers;
 mod selection;
-mod spawn_palette;
+mod spawn_panel;
 mod tags;
 mod toggle;
 mod top_bar;
@@ -29,7 +29,7 @@ use self::gizmos::{
     ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
 };
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
-use self::spawn_palette::SpawnBrush;
+use self::spawn_panel::SpawnTool;
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
 
@@ -76,8 +76,8 @@ pub(super) fn plugin(app: &mut App) {
                     .chain(),
                 selection::select_character_on_click
                     .run_if(any_with_component::<Workbench>)
-                    .run_if(not(any_with_component::<SpawnBrush>)),
-                spawn_palette::spawn_enemies_with_brush.run_if(any_with_component::<SpawnBrush>),
+                    .run_if(not(any_with_component::<SpawnTool>)),
+                spawn_panel::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
             )
                 .in_set(InGameSystems::PlayerInput),
             (
@@ -95,7 +95,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_pause_buttons,
                     layers::match_layer_checkboxes_to_settings,
-                    spawn_palette::match_spawn_kind_buttons_to_brush,
+                    spawn_panel::match_spawn_kind_buttons_to_tool,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     (

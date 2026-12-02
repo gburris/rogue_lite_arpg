@@ -20,7 +20,7 @@ pub mod prelude {
     pub use super::Character;
     pub use super::ability::{Abilities, Ability};
     #[cfg(feature = "dev")]
-    pub use super::brain::BehaviorScoreExplanation;
+    pub use super::brain::{BehaviorScoreExplanation, BrainFrozen, BrainHalt, BrainStep};
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
     pub use super::kinematics::{

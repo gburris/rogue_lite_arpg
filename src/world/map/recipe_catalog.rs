@@ -21,7 +21,7 @@ use crate::prelude::*;
 
 /// Loaded map recipes and the structures available to place in them.
 #[derive(Resource, Debug)]
-pub(super) struct RecipeCatalog {
+pub struct RecipeCatalog {
     pub(super) hub: MapRecipe,
     pub(super) recipes: BTreeMap<String, MapRecipe>,
     pub(super) structures: BTreeMap<String, Structure>,
@@ -57,15 +57,10 @@ impl RecipeCatalog {
         })
     }
 
-    /// The recipe after `current` in file order, wrapping.
+    /// Every recipe name in file order.
     #[cfg(feature = "dev")]
-    pub(super) fn recipe_after(&self, current: &str) -> &str {
-        let index = self
-            .order
-            .iter()
-            .position(|name| name == current)
-            .map_or(0, |index| (index + 1) % self.order.len());
-        &self.order[index]
+    pub fn recipe_names(&self) -> &[String] {
+        &self.order
     }
 
     pub(super) fn named(&self, name: &str) -> Result<&MapRecipe> {

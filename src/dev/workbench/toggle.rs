@@ -8,6 +8,8 @@ use bevy_enhanced_input::prelude::ContextActivity;
 use super::Workbench;
 use super::inspector::InspectorDock;
 use super::layers::layer_panel;
+use super::sandbox_panels::{player_panel, world_panel};
+use super::spawn_panel::spawn_panel;
 use super::top_bar::{collect_top_bar_diagnostic_paths, top_bar};
 use crate::prelude::*;
 
@@ -15,15 +17,18 @@ pub(super) fn toggle_workbench(
     mut commands: Commands,
     keyboard_input: Res<ButtonInput<KeyCode>>,
     diagnostics_store: Res<DiagnosticsStore>,
+    recipe_catalog: Res<RecipeCatalog>,
+    maps: Query<&MapBlueprint>,
     workbenches: Query<Entity, With<Workbench>>,
 ) {
     if !keyboard_input.just_pressed(KeyCode::Backquote) {
         return;
     }
     if workbenches.is_empty() {
-        commands.spawn_scene(workbench(collect_top_bar_diagnostic_paths(
-            &diagnostics_store,
-        )));
+        commands.spawn_scene(workbench(
+            collect_top_bar_diagnostic_paths(&diagnostics_store),
+            world_panel(recipe_catalog.recipe_names(), maps.single().ok()),
+        ));
     } else {
         for workbench in &workbenches {
             commands.entity(workbench).despawn();
@@ -88,7 +93,7 @@ pub(super) fn is_pointer_over_workbench(
     })
 }
 
-fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
+fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> impl Scene {
     bsn! {
         Workbench
         DespawnOnExit::<AppState>(AppState::Playing)
@@ -114,7 +119,20 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
             }
             Pickable::IGNORE
             Children [
-                @layer_panel()
+                Node {
+                    width: px(180),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(8),
+                }
+                Children [
+                    @layer_panel()
+                    --
+                    @spawn_panel()
+                    --
+                    @player_panel()
+                    --
+                    @{world_panel}
+                ]
                 --
                 InspectorDock
                 Node {

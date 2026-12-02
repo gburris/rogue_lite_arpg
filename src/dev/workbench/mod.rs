@@ -1,4 +1,5 @@
 mod behavior_list;
+mod brain_controls;
 mod collapsible;
 mod colors;
 mod cooldown_wheel;
@@ -6,7 +7,9 @@ mod gizmos;
 mod hint_list;
 mod inspector;
 mod layers;
+mod sandbox_panels;
 mod selection;
+mod spawn_panel;
 mod tags;
 mod toggle;
 mod top_bar;
@@ -28,6 +31,8 @@ use self::gizmos::{
     ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
 };
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::selection::DraggedCharacter;
+use self::spawn_panel::SpawnTool;
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
 
@@ -72,7 +77,18 @@ pub(super) fn plugin(app: &mut App) {
                     gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
                 )
                     .chain(),
-                selection::select_character_on_click.run_if(any_with_component::<Workbench>),
+                (
+                    selection::select_and_drag_character_on_press
+                        .run_if(any_with_component::<Workbench>)
+                        .run_if(not(any_with_component::<SpawnTool>)),
+                    selection::drag_characters_with_pointer
+                        .run_if(any_with_component::<DraggedCharacter>),
+                    selection::despawn_selected_character_on_delete
+                        .run_if(any_with_component::<Workbench>),
+                )
+                    .chain(),
+                spawn_panel::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
+                widgets::release_focus_from_menu_buttons,
             )
                 .in_set(InGameSystems::PlayerInput),
             (
@@ -90,6 +106,8 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_pause_buttons,
                     layers::match_layer_checkboxes_to_settings,
+                    sandbox_panels::match_invincible_checkbox_to_player,
+                    spawn_panel::match_spawn_kind_buttons_to_tool,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     (
@@ -102,6 +120,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_top_bar_readouts,
                     inspector::refresh_inspector_status,
+                    brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
                     hint_list::refresh_hint_list,
                     (

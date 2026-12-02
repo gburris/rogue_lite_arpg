@@ -156,7 +156,7 @@ pub(super) fn on_attempt_damage(
     hurt_box_query: Query<&ChildOf, With<HurtBox>>,
     mut damaged_query: Query<(&mut Health, Option<&mut IFrames>)>,
     source_query: Query<&Effects>,
-    #[cfg(feature = "dev_tools")] invincible_query: Query<(), With<Invincible>>,
+    #[cfg(feature = "dev_tools")] dev_modes: Query<&DevMode>,
 ) {
     // Damage can be applied to an entities hurtbox, or to the entity directly
     let damaged_entity = if let Ok(child_of) = hurt_box_query.get(attempt_damage.entity) {
@@ -168,7 +168,10 @@ pub(super) fn on_attempt_damage(
     };
 
     #[cfg(feature = "dev_tools")]
-    if invincible_query.contains(damaged_entity) {
+    if dev_modes
+        .get(damaged_entity)
+        .is_ok_and(|dev_mode| dev_mode.invincible)
+    {
         return;
     }
 
@@ -284,8 +287,11 @@ pub(super) fn on_damage_dealt_knockback(
     }
 }
 
-/// Takes no damage from any source, including damage that ignores invulnerability.
-/// Used by the stress arena, so a fight lasts as long as a capture needs, and by the F10 dev key.
+/// Dev-only switches on a character, in practice the player, that bend the game's rules for
+/// testing. An `invincible` character takes no damage from any source, including damage that
+/// ignores invulnerability.
 #[cfg(feature = "dev_tools")]
-#[derive(Component, Clone, Copy, Debug)]
-pub struct Invincible;
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct DevMode {
+    pub invincible: bool,
+}

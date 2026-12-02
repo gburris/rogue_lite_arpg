@@ -1,8 +1,8 @@
 //! Starts the game in the stress arena when it is run with `--stress`.
 //!
 //! `--stress 1000` swaps the hub for the `StressSwarm` recipe: a small floor with that many
-//! enemies, split evenly across kinds and packed around an [`Invincible`] player. The start
-//! screen is skipped and vsync is off, so frame time shows real cost.
+//! enemies, split evenly across kinds and packed around an invincible player (see [`DevMode`]).
+//! The start screen is skipped and vsync is off, so frame time shows real cost.
 //!
 //! - `--engagement` picks how enemies find the player (see [`Engagement`]).
 //! - `--player` picks how the player moves (see [`PlayerScript`]).
@@ -21,6 +21,7 @@ use clap::{Args, ValueEnum};
 
 use super::build_info::BuildInfo;
 use super::game_args::GameArgs;
+use super::sandbox::set_invincible;
 use crate::prelude::*;
 
 /// Recipe the stress arena replaces the hub with.
@@ -252,7 +253,7 @@ fn disable_vsync(mut window: Single<&mut Window, With<PrimaryWindow>>) {
 }
 
 fn on_player_added(player_added: On<Add<Player>>, mut commands: Commands) {
-    commands.entity(player_added.entity).insert(Invincible);
+    set_invincible(&mut commands, player_added.entity, true);
 }
 
 fn move_scripted_player(

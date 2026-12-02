@@ -16,7 +16,7 @@ use crate::prelude::*;
 const COMMIT_TIMEOUT: f32 = 3.0;
 
 /// A behavior that won its slots, with its motion and action copied from the definition. It holds
-/// both while it runs.
+/// both while it runs, unless a [`BrainHalt`] takes its motion.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RunningBehavior {
     pub(super) behavior: usize,
@@ -40,7 +40,7 @@ impl RunningBehavior {
     }
 }
 
-type DecidingBrains<'world, 'state> = Query<
+type DecidingBrains<'world, 'state, Filter = ()> = Query<
     'world,
     'state,
     (
@@ -48,7 +48,35 @@ type DecidingBrains<'world, 'state> = Query<
         DecisionInputComponents,
         Option<&'static mut ScoreTrace>,
     ),
+    Filter,
 >;
+
+/// The brains whose scheduled decisions run: in dev builds, those without [`BrainFrozen`].
+#[cfg(feature = "dev")]
+type PacedBrainFilter = Without<BrainFrozen>;
+#[cfg(not(feature = "dev"))]
+type PacedBrainFilter = ();
+
+/// Dev only: keeps a character's brain from deciding unless a [`BrainStep`] asks it to, so the
+/// behaviors in its slots keep running. A committed behavior still ends when what it ran finishes,
+/// leaving its slots empty.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct BrainFrozen;
+
+/// Dev only: asks a [`BrainFrozen`] brain for one decision on the next decision phase, after which
+/// the marker is removed. A brain that isn't frozen only loses the marker.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct BrainStep;
+
+/// Dev only: freezes a brain and empties its motion slot on the next decision phase, so
+/// [`issue_running_motion`] stops the character's motion; see [`Brain::empty_motion_slot`]. The
+/// marker is removed once applied; the [`BrainFrozen`] it requires stays.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+#[require(BrainFrozen)]
+pub struct BrainHalt;
 
 /// Debug readout of a brain's last decision: one explanation per behavior, in
 /// definition order. Only brains carrying it pay for the explanations.
@@ -120,13 +148,16 @@ pub(super) struct DecisionCommands<'w, 's> {
     time: Res<'w, Time<Virtual>>,
     queries: DecisionQueries<'w, 's>,
     brains: DecidingBrains<'w, 's>,
+    #[cfg(feature = "dev")]
+    frozen_brains: Query<'w, 's, (), With<BrainFrozen>>,
     #[cfg(feature = "dev_tools")]
     decision_stats: ResMut<'w, DecisionStats>,
 }
 
 impl DecisionCommands<'_, '_> {
     /// Ends `character`'s committed behavior that ran what finished (see
-    /// [`Brain::finish_committed_behavior`]) and, if one ended, decides again at once.
+    /// [`Brain::finish_committed_behavior`]) and, if one ended, decides again at once unless the
+    /// brain is frozen.
     pub(super) fn finish_and_redecide(
         &mut self,
         character: Entity,
@@ -136,6 +167,10 @@ impl DecisionCommands<'_, '_> {
             return;
         };
         if !brain.finish_committed_behavior(ran_what_finished) {
+            return;
+        }
+        #[cfg(feature = "dev")]
+        if self.frozen_brains.contains(character) {
             return;
         }
         let inputs = DecisionInputs {
@@ -161,7 +196,7 @@ impl DecisionCommands<'_, '_> {
 pub(super) fn decide_behavior(
     time: Res<Time<Virtual>>,
     queries: DecisionQueries,
-    mut brains: DecidingBrains,
+    mut brains: DecidingBrains<PacedBrainFilter>,
     #[cfg(feature = "dev_tools")] mut decision_stats: ResMut<DecisionStats>,
 ) {
     let now = time.elapsed_secs();
@@ -182,6 +217,44 @@ pub(super) fn decide_behavior(
         );
         #[cfg(feature = "dev_tools")]
         decision_stats.record_paced_decision();
+    }
+}
+
+/// Applies every [`BrainStep`].
+#[cfg(feature = "dev")]
+pub(super) fn step_frozen_brains(
+    mut commands: Commands,
+    time: Res<Time<Virtual>>,
+    queries: DecisionQueries,
+    mut frozen_brains: DecidingBrains<With<BrainFrozen>>,
+    steps: Query<Entity, With<BrainStep>>,
+) {
+    for character in &steps {
+        commands.entity(character).try_remove::<BrainStep>();
+        let Ok((mut brain, components, mut score_trace)) = frozen_brains.get_mut(character) else {
+            continue;
+        };
+        redecide_now(
+            &mut brain,
+            &DecisionInputs {
+                components: &components,
+                queries: &queries,
+                now: time.elapsed_secs(),
+            },
+            score_trace.as_deref_mut(),
+        );
+    }
+}
+
+/// Applies every [`BrainHalt`].
+#[cfg(feature = "dev")]
+pub(super) fn halt_brains(
+    mut commands: Commands,
+    mut brains: Query<(Entity, &mut Brain), With<BrainHalt>>,
+) {
+    for (character, mut brain) in &mut brains {
+        commands.entity(character).try_remove::<BrainHalt>();
+        brain.empty_motion_slot();
     }
 }
 

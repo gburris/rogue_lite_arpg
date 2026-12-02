@@ -191,10 +191,11 @@ fn add_input_methods(methods: GameMethods) -> GameMethods {
 fn add_setup_methods(methods: GameMethods) -> GameMethods {
     methods
         .method(
-            "game/teleport_player",
-            "{position}",
-            "Moves the player to a world position.",
-            setup::teleport_player,
+            "game/teleport",
+            "{entity, position}",
+            "Moves a character, the player included, to a world position. `entity` comes from \
+             game/snapshot.",
+            setup::teleport,
         )
         .method(
             "game/spawn_enemies",
@@ -234,6 +235,29 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
             "{invincible}",
             "Makes the player immune to damage, or vulnerable again.",
             setup::set_invincible,
+        )
+        .method(
+            "game/freeze_brain",
+            "{entity, frozen}",
+            "Stops a character's brain from deciding, or lets it decide again. What its slots hold \
+             keeps running, and a committed behavior still ends when what it ran finishes. \
+             `entity` comes from game/snapshot.",
+            setup::freeze_brain,
+        )
+        .method(
+            "game/step_brain",
+            "{entity}",
+            "Makes a brain frozen by game/freeze_brain decide once, on the next frame the game \
+             isn't paused. `entity` comes from game/snapshot.",
+            setup::step_brain,
+        )
+        .method(
+            "game/halt_brain",
+            "{entity}",
+            "Freezes a brain as game/freeze_brain does and stops its character's motion, on the \
+             next frame the game isn't paused. A committed use, such as a swing, keeps running. \
+             `entity` comes from game/snapshot.",
+            setup::halt_brain,
         )
         .method(
             "game/give_item",

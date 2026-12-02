@@ -11,6 +11,7 @@ use bevy::feathers::{palette, tokens};
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
+use bevy::ui_widgets::MenuButton;
 
 /// Corner radius of every workbench frame, matching the feathers controls inside them.
 pub(super) const CORNER_RADIUS: f32 = 4.0;
@@ -112,6 +113,16 @@ pub(super) fn key_hint_button(
         @FeathersButton {
             @caption: bsn_list! { @caption(name) -- @flex_spacer() -- @key_hint(key) },
             @corners: corners,
+        }
+        on(on_workbench_control_clicked)
+    }
+}
+
+/// A checkbox that spans its row, with only its name. Clicking anywhere on the row toggles it.
+pub(super) fn text_checkbox(name: &'static str) -> impl Scene {
+    bsn! {
+        @FeathersCheckbox {
+            @caption: bsn! { @caption(name) },
         }
         on(on_workbench_control_clicked)
     }
@@ -286,6 +297,20 @@ pub(super) fn on_workbench_control_clicked(
     mut input_focus: ResMut<InputFocus>,
 ) {
     input_focus.clear();
+}
+
+/// Clears the focus a menu button gets back when its menu closes, so Space reaches the game
+/// instead of opening the menu again. An open menu keeps the focus on its items.
+pub(super) fn release_focus_from_menu_buttons(
+    mut input_focus: ResMut<InputFocus>,
+    menu_buttons: Query<(), With<MenuButton>>,
+) {
+    if input_focus
+        .get()
+        .is_some_and(|focused| menu_buttons.contains(focused))
+    {
+        input_focus.clear();
+    }
 }
 
 pub(super) fn refresh_readout_texts(

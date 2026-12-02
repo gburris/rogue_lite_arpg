@@ -12,7 +12,7 @@ use crate::prelude::*;
 
 pub mod prelude {
     #[cfg(feature = "dev_tools")]
-    pub use super::damage::Invincible;
+    pub use super::damage::DevMode;
     pub use super::damage::{
         AttemptDamage, CombatSide, CreditedAttackOf, Damage, DamageDealt, Defeated, Knockback,
     };

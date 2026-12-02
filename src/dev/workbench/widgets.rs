@@ -117,6 +117,16 @@ pub(super) fn key_hint_button(
     }
 }
 
+/// A checkbox that spans its row, with only its name. Clicking anywhere on the row toggles it.
+pub(super) fn text_checkbox(name: &'static str) -> impl Scene {
+    bsn! {
+        @FeathersCheckbox {
+            @caption: bsn! { @caption(name) },
+        }
+        on(on_workbench_control_clicked)
+    }
+}
+
 /// A checkbox that spans its row, with its name on the left and its key, dimmed, on the right.
 /// Clicking anywhere on the row toggles it.
 pub(super) fn key_hint_checkbox(name: &'static str, key: impl Into<String>) -> impl Scene {

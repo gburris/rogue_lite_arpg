@@ -1,8 +1,8 @@
 //! Starts the game in the stress arena when it is run with `--stress`.
 //!
 //! `--stress 1000` swaps the hub for the `StressSwarm` recipe: a small floor with that many
-//! enemies, split evenly across kinds and packed around an [`Invincible`] player. The start
-//! screen is skipped and vsync is off, so frame time shows real cost.
+//! enemies, split evenly across kinds and packed around an invincible player (see [`DevMode`]).
+//! The start screen is skipped and vsync is off, so frame time shows real cost.
 //!
 //! - `--engagement` picks how enemies find the player (see [`Engagement`]).
 //! - `--player` picks how the player moves (see [`PlayerScript`]).

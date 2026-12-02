@@ -83,11 +83,11 @@ pub(super) fn defeat_character(commands: &mut Commands, character: Entity, healt
     });
 }
 
-/// Makes a character immune to all damage, or vulnerable again; see [`Invincible`].
+/// Makes a character immune to all damage, or vulnerable again; see [`DevMode`].
 pub(super) fn set_invincible(commands: &mut Commands, character: Entity, invincible: bool) {
-    if invincible {
-        commands.entity(character).insert(Invincible);
-    } else {
-        commands.entity(character).remove::<Invincible>();
-    }
+    commands
+        .entity(character)
+        .entry::<DevMode>()
+        .or_default()
+        .and_modify(move |mut dev_mode| dev_mode.invincible = invincible);
 }

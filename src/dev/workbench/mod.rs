@@ -6,6 +6,7 @@ mod gizmos;
 mod hint_list;
 mod inspector;
 mod layers;
+mod sandbox_panels;
 mod selection;
 mod spawn_panel;
 mod tags;
@@ -103,6 +104,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_pause_buttons,
                     layers::match_layer_checkboxes_to_settings,
+                    sandbox_panels::match_invincible_checkbox_to_player,
                     spawn_panel::match_spawn_kind_buttons_to_tool,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,

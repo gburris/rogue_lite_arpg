@@ -8,6 +8,7 @@ use bevy_enhanced_input::prelude::ContextActivity;
 use super::Workbench;
 use super::inspector::InspectorDock;
 use super::layers::layer_panel;
+use super::sandbox_panels::player_panel;
 use super::spawn_panel::spawn_panel;
 use super::top_bar::{collect_top_bar_diagnostic_paths, top_bar};
 use crate::prelude::*;
@@ -124,6 +125,8 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>) -> impl Scene {
                     @layer_panel()
                     --
                     @spawn_panel()
+                    --
+                    @player_panel()
                 ]
                 --
                 InspectorDock

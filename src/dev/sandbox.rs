@@ -4,7 +4,6 @@ use crate::prelude::*;
 
 /// Moves a character to a world position, keeping its z layer. Does nothing if the character is
 /// gone by the time the command runs.
-#[cfg(feature = "dev")]
 pub(super) fn teleport_character(commands: &mut Commands, character: Entity, position: Vec2) {
     commands
         .entity(character)
@@ -16,7 +15,6 @@ pub(super) fn teleport_character(commands: &mut Commands, character: Entity, pos
 }
 
 /// Spawns enemies of one kind at world positions.
-#[cfg(feature = "dev")]
 pub(super) fn spawn_enemies(
     commands: &mut Commands,
     kind: EnemyKind,
@@ -30,14 +28,12 @@ pub(super) fn spawn_enemies(
 }
 
 /// Removes a character at once, skipping the defeat that damage runs.
-#[cfg(feature = "dev")]
 pub(super) fn despawn_character(commands: &mut Commands, character: Entity) {
     commands.entity(character).despawn();
 }
 
 /// Sets a character's health, clamped to its maximum, after replacing the maximum with `max_hp`
 /// when given.
-#[cfg(feature = "dev")]
 pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, max_hp: Option<f32>) {
     commands
         .entity(character)
@@ -46,14 +42,13 @@ pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, ma
             if let Some(max_hp) = max_hp {
                 health.max_hp = max_hp;
             }
-            // Not `clamp`, which panics on a negative `max_hp` from `game/set_player_health`.
+            // Not `clamp`, which panics when the maximum is negative.
             health.hp = hp.min(health.max_hp).max(0.0);
         });
 }
 
 /// Sets a character's mana, clamped to its maximum, after replacing the maximum with `max_mana`
 /// when given.
-#[cfg(feature = "dev")]
 pub(super) fn set_mana(
     commands: &mut Commands,
     character: Entity,
@@ -73,7 +68,6 @@ pub(super) fn set_mana(
 
 /// Defeats a character the way a fight does, with damage equal to its health that ignores
 /// invulnerability.
-#[cfg(feature = "dev")]
 pub(super) fn defeat_character(commands: &mut Commands, character: Entity, health: &Health) {
     commands.trigger(AttemptDamage {
         entity: character,
@@ -84,7 +78,6 @@ pub(super) fn defeat_character(commands: &mut Commands, character: Entity, healt
 }
 
 /// Stops a character's brain from deciding, or lets it decide again; see [`BrainFrozen`].
-#[cfg(feature = "dev")]
 pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, frozen: bool) {
     if frozen {
         commands.entity(character).try_insert(BrainFrozen);
@@ -94,13 +87,11 @@ pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, froze
 }
 
 /// Makes a frozen character's brain decide once; see [`BrainStep`].
-#[cfg(feature = "dev")]
 pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(BrainStep);
 }
 
 /// Freezes a character's brain and stops its motion; see [`BrainHalt`].
-#[cfg(feature = "dev")]
 pub(super) fn halt_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(BrainHalt);
 }

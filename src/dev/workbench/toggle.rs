@@ -1,6 +1,7 @@
 use bevy::diagnostic::{DiagnosticPath, DiagnosticsStore};
+use bevy::ecs::system::SystemParam;
 use bevy::picking::hover::HoverMap;
-use bevy::picking::pointer::PointerId;
+use bevy::picking::pointer::{PointerId, PointerLocation};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bevy_enhanced_input::prelude::ContextActivity;
@@ -8,8 +9,7 @@ use bevy_enhanced_input::prelude::ContextActivity;
 use super::Workbench;
 use super::inspector::InspectorDock;
 use super::layers::layer_panel;
-use super::sandbox_panels::{player_panel, world_panel};
-use super::spawn_panel::spawn_panel;
+use super::sandbox_panels::{player_panel, spawn_panel, world_panel};
 use super::top_bar::{collect_top_bar_diagnostic_paths, top_bar};
 use crate::prelude::*;
 
@@ -78,19 +78,50 @@ pub(super) fn match_combat_controls_to_workbench(
     }
 }
 
-/// Whether the mouse is over one of the workbench's panels, where clicks belong to the panel.
-pub(super) fn is_pointer_over_workbench(
-    hover_map: &HoverMap,
-    workbenches: &Query<(), With<Workbench>>,
-    parents: &Query<&ChildOf>,
-) -> bool {
-    hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
-        hits.keys().any(|&entity| {
-            std::iter::once(entity)
-                .chain(parents.iter_ancestors(entity))
-                .any(|ancestor| workbenches.contains(ancestor))
+/// Where the mouse is in the world, and whether it is over a workbench panel instead, where its
+/// clicks belong to the panel.
+#[derive(SystemParam)]
+pub(super) struct WorldPointer<'w, 's> {
+    hover_map: Res<'w, HoverMap>,
+    workbench_nodes: Query<'w, 's, (), With<Workbench>>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    pointers: Query<'w, 's, (&'static PointerId, &'static PointerLocation)>,
+    camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<Camera2d>>,
+}
+
+impl WorldPointer<'_, '_> {
+    /// Whether the mouse is over one of the workbench's panels.
+    pub(super) fn is_over_workbench(&self) -> bool {
+        self.hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
+            hits.keys().any(|&entity| {
+                std::iter::once(entity)
+                    .chain(self.parents.iter_ancestors(entity))
+                    .any(|ancestor| self.workbench_nodes.contains(ancestor))
+            })
         })
-    })
+    }
+
+    /// The mouse's position in the viewport, while it is in the window.
+    pub(super) fn viewport_position(&self) -> Option<Vec2> {
+        self.pointers
+            .iter()
+            .find(|(pointer_id, _)| **pointer_id == PointerId::Mouse)
+            .and_then(|(_, pointer_location)| pointer_location.location())
+            .map(|location| location.position)
+    }
+
+    /// The world position the camera shows at `viewport_position`.
+    pub(super) fn viewport_to_world(&self, viewport_position: Vec2) -> Option<Vec2> {
+        let (camera, camera_transform) = *self.camera;
+        camera
+            .viewport_to_world_2d(camera_transform, viewport_position)
+            .ok()
+    }
+
+    /// The world position under the mouse.
+    pub(super) fn world_position(&self) -> Option<Vec2> {
+        self.viewport_to_world(self.viewport_position()?)
+    }
 }
 
 fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> impl Scene {

@@ -6,7 +6,7 @@ use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
 use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
-use super::widgets::{key_hint_checkbox, key_name};
+use super::widgets::{key_hint_checkbox, key_name, set_marker_if_changed};
 use crate::prelude::*;
 
 /// A group of world drawing that the workbench shows or hides as one.
@@ -130,13 +130,7 @@ pub(super) fn match_layer_checkboxes_to_settings(
 ) {
     for (checkbox, layer_checkbox, is_checked) in &layer_checkboxes {
         let is_shown = layer_settings.shows(layer_checkbox.layer);
-        if is_checked != is_shown {
-            if is_shown {
-                commands.entity(checkbox).insert(Checked);
-            } else {
-                commands.entity(checkbox).remove::<Checked>();
-            }
-        }
+        set_marker_if_changed(&mut commands, checkbox, Checked, is_checked, is_shown);
     }
 }
 

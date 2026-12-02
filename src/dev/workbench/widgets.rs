@@ -280,6 +280,25 @@ pub(super) fn set_shown_if_changed(node: &mut Mut<Node>, is_shown: bool) {
     }
 }
 
+/// Gives `entity` the `marker` component while `should_have` is true and takes it away otherwise,
+/// queuing a command only when `has_marker`, whether it has it now, differs.
+pub(super) fn set_marker_if_changed<M: Component>(
+    commands: &mut Commands,
+    entity: Entity,
+    marker: M,
+    has_marker: bool,
+    should_have: bool,
+) {
+    if has_marker == should_have {
+        return;
+    }
+    if should_have {
+        commands.entity(entity).try_insert(marker);
+    } else {
+        commands.entity(entity).try_remove::<M>();
+    }
+}
+
 /// The name of `key` as a key hint shows it: `1` for `Digit1`, `A` for `KeyA`.
 pub(super) fn key_name(key: KeyCode) -> String {
     let debug_name = format!("{key:?}");
@@ -301,7 +320,7 @@ pub(super) fn on_workbench_control_clicked(
 
 /// Clears the focus a menu button gets back when its menu closes, so Space reaches the game
 /// instead of opening the menu again. An open menu keeps the focus on its items.
-pub(super) fn release_focus_from_menu_buttons(
+pub(super) fn clear_focus_from_menu_buttons(
     mut input_focus: ResMut<InputFocus>,
     menu_buttons: Query<(), With<MenuButton>>,
 ) {

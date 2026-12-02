@@ -9,7 +9,6 @@ mod inspector;
 mod layers;
 mod sandbox_panels;
 mod selection;
-mod spawn_panel;
 mod tags;
 mod toggle;
 mod top_bar;
@@ -27,12 +26,9 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
-use self::gizmos::{
-    ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
-};
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::sandbox_panels::SpawnTool;
 use self::selection::DraggedCharacter;
-use self::spawn_panel::SpawnTool;
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
 
@@ -49,14 +45,9 @@ pub(super) fn plugin(app: &mut App) {
         FeathersPlugins,
         PhysicsDebugPlugin,
         SettingsPlugin::new(SETTINGS_APP_NAME),
+        gizmos::plugin,
     ))
     .insert_resource(UiTheme(create_dark_theme()))
-    .init_gizmo_group::<SightGizmos>()
-    .init_gizmo_group::<HintGizmos>()
-    .init_gizmo_group::<UntrackedHintGizmos>()
-    .init_gizmo_group::<ActivityRingGizmos>()
-    .init_gizmo_group::<SelectionGizmos>()
-    .add_systems(Startup, gizmos::style_gizmo_groups)
     .add_observer(cooldown_wheel::on_action_took_effect)
     .configure_sets(
         Update,
@@ -87,8 +78,8 @@ pub(super) fn plugin(app: &mut App) {
                         .run_if(any_with_component::<Workbench>),
                 )
                     .chain(),
-                spawn_panel::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
-                widgets::release_focus_from_menu_buttons,
+                sandbox_panels::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
+                widgets::clear_focus_from_menu_buttons,
             )
                 .in_set(InGameSystems::PlayerInput),
             (
@@ -107,9 +98,10 @@ pub(super) fn plugin(app: &mut App) {
                     top_bar::refresh_pause_buttons,
                     layers::match_layer_checkboxes_to_settings,
                     sandbox_panels::match_invincible_checkbox_to_player,
-                    spawn_panel::match_spawn_kind_buttons_to_tool,
+                    sandbox_panels::match_spawn_kind_buttons_to_tool,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
+                    inspector::match_character_sliders_to_inspected_character,
                     (
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),
                         tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Activity))),

@@ -36,6 +36,24 @@ impl MapBlueprint {
         }
     }
 
+    /// A request that builds this map again from the same recipe and seed.
+    #[cfg(feature = "dev")]
+    pub fn rebuild_request(&self) -> MapRequest {
+        MapRequest::Named {
+            recipe: self.recipe.clone(),
+            seed: Some(self.seed),
+        }
+    }
+
+    /// A request for this map's recipe with a fresh seed.
+    #[cfg(feature = "dev")]
+    pub fn reroll_request(&self) -> MapRequest {
+        MapRequest::Named {
+            recipe: self.recipe.clone(),
+            seed: None,
+        }
+    }
+
     /// Returns the sole player start, or an error if it is missing or duplicated.
     pub fn player_start(&self) -> Result<IVec2, MapValidationError> {
         let starts: Vec<_> = self

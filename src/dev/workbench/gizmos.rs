@@ -76,10 +76,19 @@ pub(super) struct ActivityRingGizmos;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct SelectionGizmos;
 
+pub(super) fn plugin(app: &mut App) {
+    app.init_gizmo_group::<SightGizmos>()
+        .init_gizmo_group::<HintGizmos>()
+        .init_gizmo_group::<UntrackedHintGizmos>()
+        .init_gizmo_group::<ActivityRingGizmos>()
+        .init_gizmo_group::<SelectionGizmos>()
+        .add_systems(Startup, style_gizmo_groups);
+}
+
 /// Gives every gizmo group the workbench shows the shared line style, the activity rings their
 /// wider line and the physics layer its palette, and hides the layers' groups until the game shows
 /// them.
-pub(super) fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
+fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<SightGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HintGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);

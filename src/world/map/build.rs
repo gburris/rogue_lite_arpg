@@ -125,11 +125,7 @@ fn rebuild_current_map(
     mut next_map: NextMap,
 ) {
     commands.remove_resource::<RebuildCurrentMap>();
-    let request = MapRequest::Named {
-        recipe: blueprint.recipe.clone(),
-        seed: Some(blueprint.seed),
-    };
-    if let Err(error) = next_map.set(request) {
+    if let Err(error) = next_map.set(blueprint.rebuild_request()) {
         error!("Keeping the current map after reload: {error}");
     }
 }

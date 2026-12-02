@@ -51,7 +51,7 @@ type DecidingBrains<'world, 'state, Filter = ()> = Query<
     Filter,
 >;
 
-/// The brains whose scheduled decisions run: in dev builds, those without [`BrainFrozen`].
+/// The brains that make paced decisions: in dev builds, those without [`BrainFrozen`].
 #[cfg(feature = "dev")]
 type PacedBrainFilter = Without<BrainFrozen>;
 #[cfg(not(feature = "dev"))]

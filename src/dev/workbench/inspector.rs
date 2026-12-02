@@ -21,11 +21,11 @@ use crate::prelude::*;
 
 const INSPECTOR_WIDTH: Val = Val::Px(300.0);
 
-/// Width of the name column in the inspector's sliders and status lines.
-const STATUS_NAME_WIDTH: Val = Val::Px(52.0);
+/// Width of the name column in the inspector's slider and status rows.
+const ROW_NAME_WIDTH: Val = Val::Px(52.0);
 
 /// Lowest health the health slider sets. Health set to 0 skips defeat and leaves a character that
-/// can't die, so the Kill button defeats it instead.
+/// can't die; the Defeat button defeats it instead.
 const LOWEST_SLIDER_HEALTH: f32 = 1.0;
 
 /// Where the workbench docks the inspector, along its right edge.
@@ -172,19 +172,13 @@ pub(super) fn match_score_trace_to_inspector(
     }
 }
 
-/// Refreshes the inspector's health and mana sliders, and its status lines: what each slot holds
-/// and for how long, and the interrupt tier of a committed slot.
-pub(super) fn refresh_inspector_status(
+/// Sets the inspector's [`CharacterSlider`]s to the inspected character's health and mana.
+pub(super) fn match_character_sliders_to_inspected_character(
     mut commands: Commands,
-    virtual_time: Res<Time<Virtual>>,
-    inspected_character: Single<(Entity, &Brain, &Health, Option<&Mana>), With<Inspector>>,
-    actions: ActionStatus,
+    inspected_character: Single<(&Health, Option<&Mana>), With<Inspector>>,
     character_sliders: Query<(Entity, &CharacterSlider, &SliderValue, &SliderRange)>,
-    mut readouts: Query<(&StatusLine, &mut Readout)>,
-    mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
-    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Node)>,
 ) {
-    let (character, brain, health, mana) = *inspected_character;
+    let (health, mana) = *inspected_character;
     for (slider, &character_slider, value, range) in &character_sliders {
         let (current, max) = match character_slider {
             CharacterSlider::Health => (health.hp, health.max_hp),
@@ -203,6 +197,19 @@ pub(super) fn refresh_inspector_status(
             commands.entity(slider).try_insert(shown_value);
         }
     }
+}
+
+/// Refreshes the inspector's status lines: what each slot holds and for how long, and the
+/// interrupt tier of a committed slot.
+pub(super) fn refresh_inspector_status(
+    virtual_time: Res<Time<Virtual>>,
+    inspected_character: Single<(Entity, &Brain), With<Inspector>>,
+    actions: ActionStatus,
+    mut readouts: Query<(&StatusLine, &mut Readout)>,
+    mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
+    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Node)>,
+) {
+    let (character, brain) = *inspected_character;
     let now = virtual_time.elapsed_secs();
     let mut motion_line = None;
     let mut action_line = None;
@@ -277,7 +284,7 @@ fn on_character_slider_changed(
     };
     commands
         .entity(value_change.source)
-        .insert(SliderValue(value_change.value));
+        .try_insert(SliderValue(value_change.value));
     for character in &inspected_characters {
         match character_slider {
             CharacterSlider::Health => {
@@ -288,7 +295,7 @@ fn on_character_slider_changed(
     }
 }
 
-fn on_kill_pressed(
+fn on_defeat_pressed(
     _: On<Activate>,
     mut commands: Commands,
     inspected_characters: Query<(Entity, &Health), With<Inspector>>,
@@ -360,8 +367,8 @@ fn inspector_panel(
                 Children [
                     @character_slider(CharacterSlider::Health)
                     Children [
-                        @text_button("Kill", RoundedCorners::All)
-                        on(on_kill_pressed)
+                        @text_button("Defeat", RoundedCorners::All)
+                        on(on_defeat_pressed)
                     ]
                     --
                     {mana_slider}
@@ -396,7 +403,7 @@ fn character_slider(character_slider: CharacterSlider) -> impl Scene {
         Children [
             @dim_label(character_slider.name(), size::SMALL_FONT)
             Node {
-                min_width: STATUS_NAME_WIDTH,
+                min_width: ROW_NAME_WIDTH,
             }
             --
             @FeathersSlider
@@ -412,7 +419,7 @@ fn character_slider(character_slider: CharacterSlider) -> impl Scene {
 /// behavior.
 fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
     bsn! {
-        @readout(name, size::SMALL_FONT, STATUS_NAME_WIDTH)
+        @readout(name, size::SMALL_FONT, ROW_NAME_WIDTH)
         ~{status_line}
         Children [
             @commit_badge(status_line)

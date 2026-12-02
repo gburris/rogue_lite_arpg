@@ -4,7 +4,9 @@ use bevy::remote::{BrpError, BrpResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::methods::{entity_id, invalid_params, parse_entity, parse_params};
+use super::methods::{
+    entity_id, invalid_params, parse_entity, parse_matching_entity, parse_params,
+};
 use crate::dev::sandbox;
 use crate::prelude::*;
 
@@ -21,12 +23,7 @@ pub(super) fn teleport(
 ) -> BrpResult {
     let TeleportParams { entity, position } = parse_params(params)?;
 
-    let character = parse_entity(entity)?;
-    if !characters.contains(character) {
-        return Err(invalid_params(format!(
-            "entity {entity} is not a character"
-        )));
-    }
+    let character = parse_matching_entity(entity, &characters, "is not a character")?;
     sandbox::teleport_character(&mut commands, character, position);
 
     Ok(Value::Null)
@@ -170,12 +167,7 @@ pub(super) fn set_enemy_health(
 ) -> BrpResult {
     let EnemyHealthParams { entity, hp } = parse_params(params)?;
 
-    let enemy = parse_entity(entity)?;
-    if !enemies_with_health.contains(enemy) {
-        return Err(invalid_params(format!(
-            "entity {entity} is not an enemy with health"
-        )));
-    }
+    let enemy = parse_matching_entity(entity, &enemies_with_health, "is not an enemy with health")?;
     sandbox::set_health(&mut commands, enemy, hp, None);
 
     Ok(Value::Null)
@@ -229,17 +221,15 @@ pub(super) fn freeze_brain(
 ) -> BrpResult {
     let FreezeBrainParams { entity, frozen } = parse_params(params)?;
 
-    let character = parse_entity(entity)?;
-    if !brains.contains(character) {
-        return Err(invalid_params(format!("entity {entity} has no brain")));
-    }
+    let character = parse_matching_entity(entity, &brains, "has no brain")?;
     sandbox::set_brain_frozen(&mut commands, character, frozen);
 
     Ok(Value::Null)
 }
 
+/// Params of a method that takes only a character.
 #[derive(Deserialize)]
-struct StepBrainParams {
+struct CharacterParams {
     entity: u64,
 }
 
@@ -248,22 +238,12 @@ pub(super) fn step_brain(
     mut commands: Commands,
     frozen_brains: Query<(), (With<Brain>, With<BrainFrozen>)>,
 ) -> BrpResult {
-    let StepBrainParams { entity } = parse_params(params)?;
+    let CharacterParams { entity } = parse_params(params)?;
 
-    let character = parse_entity(entity)?;
-    if !frozen_brains.contains(character) {
-        return Err(invalid_params(format!(
-            "entity {entity} has no frozen brain"
-        )));
-    }
+    let character = parse_matching_entity(entity, &frozen_brains, "has no frozen brain")?;
     sandbox::step_brain(&mut commands, character);
 
     Ok(Value::Null)
-}
-
-#[derive(Deserialize)]
-struct HaltBrainParams {
-    entity: u64,
 }
 
 pub(super) fn halt_brain(
@@ -271,12 +251,9 @@ pub(super) fn halt_brain(
     mut commands: Commands,
     brains: Query<(), With<Brain>>,
 ) -> BrpResult {
-    let HaltBrainParams { entity } = parse_params(params)?;
+    let CharacterParams { entity } = parse_params(params)?;
 
-    let character = parse_entity(entity)?;
-    if !brains.contains(character) {
-        return Err(invalid_params(format!("entity {entity} has no brain")));
-    }
+    let character = parse_matching_entity(entity, &brains, "has no brain")?;
     sandbox::halt_brain(&mut commands, character);
 
     Ok(Value::Null)

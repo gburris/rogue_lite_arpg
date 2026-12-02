@@ -1,18 +1,100 @@
+use std::time::Duration;
+
 use bevy::feathers::constants::size;
-use bevy::feathers::controls::{FeathersSelect, OptionIndex, list_rows_from_strings};
+use bevy::feathers::controls::{
+    ButtonVariant, FeathersButton, FeathersSelect, OptionIndex, list_rows_from_strings,
+};
+use bevy::feathers::display::caption;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::ui::Checked;
 use bevy::ui_widgets::{Activate, ValueChange};
 
+use super::Workbench;
 use super::collapsible::collapsible_panel;
-use super::widgets::{Readout, readout, segmented_buttons, text_button, text_checkbox};
-use crate::dev::sandbox::{defeat_character, set_invincible};
+use super::toggle::WorldPointer;
+use super::widgets::{
+    Readout, on_workbench_control_clicked, readout, segmented_buttons, set_marker_if_changed,
+    text_button, text_checkbox,
+};
+use crate::dev::sandbox::{defeat_character, set_invincible, spawn_enemies};
 use crate::prelude::*;
+
+/// How often a held [`SpawnTool`] places another enemy, in real time.
+const SPAWN_REPEAT_INTERVAL: Duration = Duration::from_millis(300);
+
+/// The enemy kind a left click on the world places, chosen in the Spawn panel. While the workbench
+/// has one, clicks spawn enemies instead of selecting or dragging characters.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct SpawnTool {
+    kind: EnemyKind,
+}
+
+/// A drag of the [`SpawnTool`] that began over the world, held until the left button is
+/// released. It counts down to the next enemy it places.
+#[derive(Component, Clone, Debug, Deref, DerefMut)]
+pub(super) struct SpawnToolDrag(Timer);
+
+impl Default for SpawnToolDrag {
+    fn default() -> Self {
+        Self(Timer::new(SPAWN_REPEAT_INTERVAL, TimerMode::Repeating))
+    }
+}
+
+/// A Spawn panel button that chooses `kind` for the [`SpawnTool`], or clears the tool when `kind`
+/// is already chosen.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct SpawnKindButton {
+    kind: EnemyKind,
+}
 
 /// The Player panel's checkbox for the player's [`DevMode::invincible`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct InvincibleCheckbox;
+
+/// Places the spawn tool's enemy kind under the mouse when a press over the world begins, then
+/// again each [`SPAWN_REPEAT_INTERVAL`] while it is held and the mouse stays off the panels.
+pub(super) fn spawn_enemies_with_tool(
+    mut commands: Commands,
+    mouse_input: Res<ButtonInput<MouseButton>>,
+    real_time: Res<Time<Real>>,
+    world_pointer: WorldPointer,
+    mut spawn_tools: Query<(Entity, &SpawnTool, Option<&mut SpawnToolDrag>), With<Workbench>>,
+) {
+    let is_over_workbench = world_pointer.is_over_workbench();
+    for (workbench, spawn_tool, drag) in &mut spawn_tools {
+        let should_spawn = match drag {
+            Some(mut drag) => drag.tick(real_time.delta()).just_finished(),
+            None if mouse_input.just_pressed(MouseButton::Left) && !is_over_workbench => {
+                commands.entity(workbench).insert(SpawnToolDrag::default());
+                true
+            }
+            None => false,
+        };
+        if mouse_input.just_released(MouseButton::Left) {
+            commands.entity(workbench).remove::<SpawnToolDrag>();
+        }
+        if !should_spawn || is_over_workbench {
+            continue;
+        }
+        if let Some(spawn_position) = world_pointer.world_position() {
+            spawn_enemies(&mut commands, spawn_tool.kind, [spawn_position]);
+        }
+    }
+}
+
+/// Highlights the button of the kind the [`SpawnTool`] places.
+pub(super) fn match_spawn_kind_buttons_to_tool(
+    spawn_tools: Query<&SpawnTool>,
+    mut spawn_kind_buttons: Query<(&SpawnKindButton, &mut ButtonVariant)>,
+) {
+    let tool_kind = spawn_tools.iter().next().map(|spawn_tool| spawn_tool.kind);
+    for (spawn_kind_button, mut variant) in &mut spawn_kind_buttons {
+        variant.set_if_neq(ButtonVariant::selected(
+            tool_kind == Some(spawn_kind_button.kind),
+        ));
+    }
+}
 
 /// Checks the [`InvincibleCheckbox`] while the player is invincible.
 pub(super) fn match_invincible_checkbox_to_player(
@@ -22,13 +104,18 @@ pub(super) fn match_invincible_checkbox_to_player(
 ) {
     let is_invincible = player_dev_modes.iter().any(|dev_mode| dev_mode.invincible);
     for (checkbox, is_checked) in &invincible_checkboxes {
-        if is_checked != is_invincible {
-            if is_invincible {
-                commands.entity(checkbox).insert(Checked);
-            } else {
-                commands.entity(checkbox).remove::<Checked>();
-            }
-        }
+        set_marker_if_changed(&mut commands, checkbox, Checked, is_checked, is_invincible);
+    }
+}
+
+/// The Spawn panel, with one [`SpawnKindButton`] per enemy kind.
+pub(super) fn spawn_panel() -> impl Scene {
+    let spawn_kind_buttons: Vec<_> = EnemyKind::ALL
+        .iter()
+        .map(|&kind| spawn_kind_button(kind))
+        .collect();
+    bsn! {
+        @collapsible_panel("Spawn", spawn_kind_buttons)
     }
 }
 
@@ -43,19 +130,9 @@ pub(super) fn player_panel() -> impl Scene {
     }
 }
 
-fn on_invincible_checkbox_changed(
-    value_change: On<ValueChange<bool>>,
-    mut commands: Commands,
-    players: Query<Entity, With<Player>>,
-) {
-    for player in &players {
-        set_invincible(&mut commands, player, value_change.value);
-    }
-}
-
-/// The World panel: the map's seed, a recipe select that loads the chosen recipe with a new seed,
-/// Rebuild and Reroll for the current recipe, and Defeat all. Loading a map closes the workbench,
-/// so the panel shows the map it opened on.
+/// The World panel: the map's seed, a recipe picker that loads the chosen recipe with a new seed,
+/// Rebuild and Reroll for the current recipe, and Defeat enemies. Loading a map closes the
+/// workbench, so the panel shows the map it opened on.
 pub(super) fn world_panel(recipe_names: &[String], map: Option<&MapBlueprint>) -> impl Scene {
     let seed = map.map_or_else(|| "-".to_owned(), |map| map.seed.to_string());
     let current_recipe =
@@ -88,9 +165,46 @@ pub(super) fn world_panel(recipe_names: &[String], map: Option<&MapBlueprint>) -
                 on(on_reroll_pressed)
             ]
             --
-            @text_button("Defeat all", RoundedCorners::All)
-            on(on_defeat_all_pressed)
+            @text_button("Defeat enemies", RoundedCorners::All)
+            on(on_defeat_enemies_pressed)
         })
+    }
+}
+
+fn spawn_kind_button(kind: EnemyKind) -> impl Scene {
+    bsn! {
+        @FeathersButton {
+            @caption: bsn! { @caption(kind.to_string()) },
+        }
+        ~{SpawnKindButton { kind }}
+        on(on_spawn_kind_pressed(kind))
+        on(on_workbench_control_clicked)
+    }
+}
+
+fn on_spawn_kind_pressed(
+    kind: EnemyKind,
+) -> impl Fn(On<Activate>, Commands, Query<(Entity, Option<&SpawnTool>), With<Workbench>>) + Clone {
+    move |_, mut commands, workbenches| {
+        for (workbench, spawn_tool) in &workbenches {
+            if spawn_tool.is_some_and(|spawn_tool| spawn_tool.kind == kind) {
+                commands
+                    .entity(workbench)
+                    .remove::<(SpawnTool, SpawnToolDrag)>();
+            } else {
+                commands.entity(workbench).insert(SpawnTool { kind });
+            }
+        }
+    }
+}
+
+fn on_invincible_checkbox_changed(
+    value_change: On<ValueChange<bool>>,
+    mut commands: Commands,
+    players: Query<Entity, With<Player>>,
+) {
+    for player in &players {
+        set_invincible(&mut commands, player, value_change.value);
     }
 }
 
@@ -116,20 +230,14 @@ fn on_rebuild_pressed(
     map: Single<&MapBlueprint>,
     mut next_map: NextMap,
 ) -> Result {
-    next_map.set(MapRequest::Named {
-        recipe: map.recipe.clone(),
-        seed: Some(map.seed),
-    })
+    next_map.set(map.rebuild_request())
 }
 
 fn on_reroll_pressed(_: On<Activate>, map: Single<&MapBlueprint>, mut next_map: NextMap) -> Result {
-    next_map.set(MapRequest::Named {
-        recipe: map.recipe.clone(),
-        seed: None,
-    })
+    next_map.set(map.reroll_request())
 }
 
-fn on_defeat_all_pressed(
+fn on_defeat_enemies_pressed(
     _: On<Activate>,
     mut commands: Commands,
     enemies: Query<(Entity, &Health), With<Enemy>>,

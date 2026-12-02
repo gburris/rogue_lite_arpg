@@ -21,7 +21,6 @@ use clap::{Args, ValueEnum};
 
 use super::build_info::BuildInfo;
 use super::game_args::GameArgs;
-use super::sandbox::set_invincible;
 use crate::prelude::*;
 
 /// Recipe the stress arena replaces the hub with.
@@ -253,7 +252,9 @@ fn disable_vsync(mut window: Single<&mut Window, With<PrimaryWindow>>) {
 }
 
 fn on_player_added(player_added: On<Add<Player>>, mut commands: Commands) {
-    set_invincible(&mut commands, player_added.entity, true);
+    commands
+        .entity(player_added.entity)
+        .insert(DevMode { invincible: true });
 }
 
 fn move_scripted_player(

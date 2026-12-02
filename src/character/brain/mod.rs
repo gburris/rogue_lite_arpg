@@ -253,8 +253,8 @@ impl Brain {
     }
 
     /// Takes the motion from the behavior holding it. A committed behavior that also holds an
-    /// action keeps running until that action finishes; any other is removed, so none is left
-    /// winning without its motion.
+    /// action keeps running until that action finishes. Any other behavior is dropped, so none
+    /// stays in its slots without the motion it won them with.
     #[cfg(feature = "dev")]
     fn empty_motion_slot(&mut self) {
         let Some(position) = self

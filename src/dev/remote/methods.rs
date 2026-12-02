@@ -1,5 +1,6 @@
 use std::fmt::Debug;
 
+use bevy::ecs::query::QueryFilter;
 use bevy::prelude::*;
 use bevy::remote::builtin_methods::parse;
 use bevy::remote::{BrpError, BrpResult, RemotePlugin, error_codes};
@@ -314,6 +315,20 @@ pub(super) fn invalid_params(message: impl Into<String>) -> BrpError {
 /// Reads an entity written by [`entity_id`].
 pub(super) fn parse_entity(id: u64) -> BrpResult<Entity> {
     Entity::try_from_bits(id).ok_or_else(|| invalid_params(format!("{id} is not an entity")))
+}
+
+/// Reads an entity written by [`entity_id`], failing with `entity {id} {mismatch}` unless
+/// `matching` contains it.
+pub(super) fn parse_matching_entity<F: QueryFilter>(
+    id: u64,
+    matching: &Query<(), F>,
+    mismatch: &str,
+) -> BrpResult<Entity> {
+    let entity = parse_entity(id)?;
+    if !matching.contains(entity) {
+        return Err(invalid_params(format!("entity {id} {mismatch}")));
+    }
+    Ok(entity)
 }
 
 /// An entity as every `game/…` method writes and reads it.

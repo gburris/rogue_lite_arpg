@@ -1,31 +1,19 @@
 use bevy::feathers::constants::size;
 use bevy::feathers::containers::{flex_spacer, pane_header};
-use bevy::feathers::controls::{ButtonVariant, FeathersButton};
-use bevy::feathers::display::caption;
+use bevy::feathers::controls::ButtonVariant;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::inspector::Inspector;
-use super::widgets::{
-    Readout, on_workbench_control_clicked, readout, segmented_buttons, set_text_if_changed,
-    text_button,
-};
+use super::widgets::{Readout, readout, segmented_buttons, set_marker_if_changed, text_button};
 use crate::dev::sandbox::{halt_brain, set_brain_frozen, step_brain};
 use crate::prelude::*;
 
-/// Room for "Unfreeze" in the freeze button's caption, so the row keeps its layout when the brain
-/// freezes.
-const FREEZE_CAPTION_MIN_WIDTH: Val = Val::Px(58.0);
-
 /// The inspector button that freezes the inspected character's brain, or lets it decide again.
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct FreezeButton;
-
-/// The name on the [`FreezeButton`], which says what pressing it does.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct FreezeCaption;
+pub(super) struct BrainFreezeButton;
 
 /// The inspector button that makes the inspected character's frozen brain decide once.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -35,13 +23,12 @@ pub(super) struct BrainStepButton;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct BrainStateReadout;
 
-/// Shows on the brain controls whether the inspected brain is frozen: Freeze turns into a
-/// highlighted Unfreeze, Step is enabled only while frozen, and the readout names the state.
+/// Shows on the brain controls whether the inspected brain is frozen: Freeze is highlighted, Step
+/// is enabled, and the readout says "frozen".
 pub(super) fn refresh_brain_controls(
     mut commands: Commands,
     inspected_character: Single<Has<BrainFrozen>, With<Inspector>>,
-    mut freeze_buttons: Query<&mut ButtonVariant, With<FreezeButton>>,
-    mut freeze_captions: Query<&mut Text, With<FreezeCaption>>,
+    mut freeze_buttons: Query<&mut ButtonVariant, With<BrainFreezeButton>>,
     step_buttons: Query<(Entity, Has<InteractionDisabled>), With<BrainStepButton>>,
     mut state_readouts: Query<&mut Readout, With<BrainStateReadout>>,
 ) {
@@ -49,20 +36,14 @@ pub(super) fn refresh_brain_controls(
     for mut variant in &mut freeze_buttons {
         variant.set_if_neq(ButtonVariant::selected(is_frozen));
     }
-    let freeze_caption = if is_frozen { "Unfreeze" } else { "Freeze" };
-    for mut caption_text in &mut freeze_captions {
-        set_text_if_changed(&mut caption_text, freeze_caption);
-    }
     for (step_button, is_disabled) in &step_buttons {
-        if is_disabled == is_frozen {
-            if is_frozen {
-                commands
-                    .entity(step_button)
-                    .try_remove::<InteractionDisabled>();
-            } else {
-                commands.entity(step_button).try_insert(InteractionDisabled);
-            }
-        }
+        set_marker_if_changed(
+            &mut commands,
+            step_button,
+            InteractionDisabled,
+            is_disabled,
+            !is_frozen,
+        );
     }
     let state = if is_frozen { "frozen" } else { "deciding" };
     for mut state_readout in &mut state_readouts {
@@ -83,19 +64,9 @@ pub(super) fn brain_controls() -> impl Scene {
         Children [
             @segmented_buttons()
             Children [
-                @FeathersButton {
-                    @caption: bsn! {
-                        @caption("Freeze")
-                        FreezeCaption
-                        Node {
-                            min_width: FREEZE_CAPTION_MIN_WIDTH,
-                        }
-                    },
-                    @corners: RoundedCorners::Left,
-                }
-                FreezeButton
-                on(on_freeze_pressed)
-                on(on_workbench_control_clicked)
+                @text_button("Freeze", RoundedCorners::Left)
+                BrainFreezeButton
+                on(on_brain_freeze_pressed)
                 --
                 @text_button("Step", RoundedCorners::None)
                 BrainStepButton
@@ -103,7 +74,7 @@ pub(super) fn brain_controls() -> impl Scene {
                 on(on_brain_step_pressed)
                 --
                 @text_button("Halt", RoundedCorners::Right)
-                on(on_halt_pressed)
+                on(on_brain_halt_pressed)
             ]
             --
             @flex_spacer()
@@ -114,7 +85,7 @@ pub(super) fn brain_controls() -> impl Scene {
     }
 }
 
-fn on_freeze_pressed(
+fn on_brain_freeze_pressed(
     _: On<Activate>,
     mut commands: Commands,
     inspected_characters: Query<(Entity, Has<BrainFrozen>), With<Inspector>>,
@@ -134,7 +105,7 @@ fn on_brain_step_pressed(
     }
 }
 
-fn on_halt_pressed(
+fn on_brain_halt_pressed(
     _: On<Activate>,
     mut commands: Commands,
     inspected_characters: Query<Entity, With<Inspector>>,

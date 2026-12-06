@@ -356,7 +356,7 @@ fn draw_activity_rings(
     }
 }
 
-pub(super) fn draw_ellipse_arc<G: GizmoConfigGroup>(
+fn draw_ellipse_arc<G: GizmoConfigGroup>(
     gizmos: &mut Gizmos<G>,
     center: Vec2,
     half_size: Vec2,

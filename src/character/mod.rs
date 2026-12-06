@@ -30,7 +30,7 @@ pub mod prelude {
     };
     #[cfg(feature = "dev")]
     pub use super::motion::{
-        Home, HomeArea, MotionFinished, MotionPath, MotionPaths, MotionSources, Orbit, Steering,
+        Home, HomeArea, MotionFinished, MotionPath, MotionPaths, MotionSources, Steering,
     };
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
     pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};

@@ -10,6 +10,7 @@ mod layers;
 mod sandbox_panels;
 mod selection;
 mod tags;
+mod timeline;
 mod toggle;
 mod top_bar;
 mod widgets;
@@ -102,6 +103,7 @@ pub(super) fn plugin(app: &mut App) {
                     sandbox_panels::match_recipe_select_to_map,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
+                    timeline::match_timeline_to_inspector,
                     inspector::match_character_sliders_to_inspected_character,
                     (
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),
@@ -116,6 +118,7 @@ pub(super) fn plugin(app: &mut App) {
                     brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
                     hint_list::refresh_hint_list,
+                    timeline::refresh_timeline,
                     sandbox_panels::refresh_seed_readout,
                     (
                         tags::refresh_enemy_tags,
@@ -130,6 +133,7 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(PanelRefreshSystems),
             )
                 .chain(),
+            timeline::record_timeline.in_set(InGameSystems::Measure),
         ),
     )
     // After the camera follows the player and before UI layout, so tags never trail the camera.

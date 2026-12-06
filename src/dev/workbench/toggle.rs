@@ -7,6 +7,7 @@ use super::Workbench;
 use super::inspector::InspectorDock;
 use super::layers::layer_panel;
 use super::sandbox_panels::{player_panel, spawn_panel, world_panel};
+use super::timeline::TimelineDock;
 use super::top_bar::{collect_top_bar_diagnostic_paths, top_bar};
 use crate::prelude::*;
 
@@ -96,7 +97,7 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> 
             --
             Node {
                 width: percent(100),
-                justify_content: JustifyContent::SpaceBetween,
+                flex_grow: 1.0,
                 align_items: AlignItems::FlexStart,
             }
             Pickable::IGNORE
@@ -115,6 +116,16 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> 
                     --
                     @{world_panel}
                 ]
+                --
+                TimelineDock
+                Node {
+                    flex_grow: 1.0,
+                    align_self: AlignSelf::Stretch,
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::FlexEnd,
+                    margin: UiRect::horizontal(px(8)),
+                }
+                Pickable::IGNORE
                 --
                 InspectorDock
                 Node {

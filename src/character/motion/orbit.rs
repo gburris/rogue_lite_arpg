@@ -61,6 +61,15 @@ pub(super) struct OrbitProgress {
 }
 
 impl OrbitProgress {
+    /// The distance from the target this orbit holds until it rerolls; `None` before its first
+    /// step.
+    #[cfg(feature = "dev")]
+    pub(super) fn held_distance(&self, orbit: &Orbit) -> Option<f32> {
+        let range = orbit.distance_range;
+        self.direction
+            .map(|_| range.min().midpoint(range.max()) + self.distance_offset)
+    }
+
     fn roll_distance_offset(&mut self, orbit: &Orbit) {
         self.distance_offset = orbit.distance_offset_spread.pick_random_value();
     }

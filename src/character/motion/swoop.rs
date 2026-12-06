@@ -44,6 +44,21 @@ pub(super) struct SwoopProgress {
     blocked_timer: BlockedTimer,
 }
 
+impl SwoopProgress {
+    /// `point_count` points spread along the swoop's curve, from where it started to where it
+    /// leaves the target; `None` before it takes flight.
+    #[cfg(feature = "dev")]
+    pub(super) fn sample_path(&self, point_count: usize) -> Option<Vec<Vec2>> {
+        let path = self.path.as_ref()?;
+        let last = point_count.saturating_sub(1).max(1) as f32;
+        Some(
+            (0..point_count)
+                .map(|index| path.point(index as f32 / last))
+                .collect(),
+        )
+    }
+}
+
 impl MotionProgress for SwoopProgress {
     type Tuning = Swoop;
 

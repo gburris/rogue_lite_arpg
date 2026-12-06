@@ -1,6 +1,8 @@
 mod dash;
 mod direct;
 mod home_area;
+#[cfg(feature = "dev")]
+mod motion_path;
 mod motion_source;
 mod orbit;
 mod running_motion;
@@ -14,6 +16,8 @@ use bevy::prelude::*;
 pub use self::dash::{kite, sidestep, slide, step_in};
 pub use self::direct::{Chase, Flee, Idle, KeepDistance};
 pub use self::home_area::{Home, HomeArea, ReturnToHome};
+#[cfg(feature = "dev")]
+pub use self::motion_path::{MotionPath, MotionPaths};
 use self::motion_source::FiniteMotion;
 pub(super) use self::motion_source::{MotionCommands, MotionFailed, MotionStatus};
 pub use self::motion_source::{MotionKey, MotionSources};

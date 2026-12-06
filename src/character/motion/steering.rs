@@ -46,7 +46,7 @@ pub(super) fn decay_speed_boosts(
 
 /// This frame's steering request, on a running motion, written by that motion's system.
 #[derive(Component, Clone, Copy, Debug)]
-pub(super) struct Steering {
+pub struct Steering {
     direction: Option<Vec2>,
     effort: SteeringEffort,
 }
@@ -59,6 +59,14 @@ impl Default for Steering {
 
 impl Steering {
     pub(super) const HALT: Self = Self::scaled(None, 1.0);
+
+    /// The velocity this asks for as a multiple of max speed, before turn rate limits and any
+    /// leftover [`DecayingSpeedBoost`]; `None` while it halts.
+    #[cfg(feature = "dev")]
+    pub fn requested_velocity(&self) -> Option<Vec2> {
+        self.direction
+            .map(|direction| direction.clamp_length_max(1.0) * self.effort.speed_multiplier(None))
+    }
 
     /// Moves at `scale` (clamped to `0..=1`) times max speed, raised by any
     /// leftover [`DecayingSpeedBoost`].

@@ -98,6 +98,7 @@ pub(super) fn plugin(app: &mut App) {
                 toggle::match_combat_controls_to_workbench,
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                motion_gizmos::draw_motion_arrows.run_if(layer_is_shown(DebugLayer::Motion)),
                 reach_gizmos::draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
                 motion_gizmos::draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
                 gizmos::draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),

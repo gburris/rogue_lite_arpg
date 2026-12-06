@@ -23,8 +23,8 @@ use self::running_motion::{MotionProgress, MotionStep, RunningMotionOf, Steering
 use self::steer_input::{
     BlockedTimer, CircleDirection, SteerInput, SteeredCharacter, SteeringTarget, SteeringTargets,
 };
-pub use self::steering::TurnRate;
-use self::steering::{DecayingSpeedBoost, Steering};
+use self::steering::DecayingSpeedBoost;
+pub use self::steering::{Steering, TurnRate};
 pub use self::swoop::Swoop;
 pub use self::wander::{Wander, WanderProgress};
 use crate::prelude::*;

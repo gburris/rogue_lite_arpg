@@ -11,12 +11,13 @@ use super::behavior_list::behavior_section;
 use super::brain_controls::brain_controls;
 use super::colors::{ORANGE, awareness_dot};
 use super::hint_list::hint_section;
-use super::selection::SelectedCharacter;
 use super::widgets::{
     Readout, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout, row_name,
     set_text_if_changed, text_button,
 };
-use crate::dev::sandbox::{defeat_character, set_health, set_mana};
+use crate::dev::sandbox::{
+    SelectedCharacter, defeat_character, select_character, set_health, set_mana,
+};
 use crate::prelude::*;
 
 const INSPECTOR_WIDTH: Val = Val::Px(300.0);
@@ -310,14 +311,8 @@ fn on_defeat_pressed(
     }
 }
 
-fn on_close_inspector_pressed(
-    _: On<Activate>,
-    mut commands: Commands,
-    selected_characters: Query<Entity, With<SelectedCharacter>>,
-) {
-    for character in &selected_characters {
-        commands.entity(character).remove::<SelectedCharacter>();
-    }
+fn on_close_inspector_pressed(_: On<Activate>, mut commands: Commands) {
+    select_character(&mut commands, None);
 }
 
 fn inspector_panel(

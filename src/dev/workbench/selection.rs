@@ -7,7 +7,9 @@ use bevy::prelude::*;
 use super::Workbench;
 use super::colors::BLUE;
 use super::gizmos::{ACTIVITY_RING_HALF_SIZE, SelectionGizmos, feet_position};
-use crate::dev::sandbox::{despawn_character, teleport_character};
+use crate::dev::sandbox::{
+    SelectedCharacter, despawn_character, select_character, teleport_character,
+};
 use crate::prelude::*;
 
 /// How close a press must land to a character's center to select or drag it, in world units.
@@ -27,11 +29,6 @@ const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(
 
 /// Gap between the inner and outer ring under the selected character.
 const SELECTION_RING_SPACING: f32 = 3.0;
-
-/// Marks the character with a brain picked with a press, which stays selected until a press on no
-/// character or on another character with a brain.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct SelectedCharacter;
 
 /// A character the mouse is dragging until the left button is released. It moves by the
 /// pointer's travel since the press rather than to the point under the pointer, so dragging the
@@ -139,7 +136,7 @@ pub(super) fn select_and_drag_character_on_press(
         .filter(|&(_, _, distance, _)| distance <= SELECT_RADIUS)
         .min_by_key(|&(_, _, distance, has_brain)| (!has_brain, FloatOrd(distance)));
     let Some((character, position, _, has_brain)) = pressed_character else {
-        deselect_characters(&mut commands, &selected_characters);
+        select_character(&mut commands, None);
         return;
     };
     commands.entity(character).try_insert(DraggedCharacter {
@@ -147,19 +144,7 @@ pub(super) fn select_and_drag_character_on_press(
         press_viewport_position,
     });
     if has_brain && !selected_characters.contains(character) {
-        deselect_characters(&mut commands, &selected_characters);
-        commands.entity(character).try_insert(SelectedCharacter);
-    }
-}
-
-fn deselect_characters(
-    commands: &mut Commands,
-    selected_characters: &Query<Entity, With<SelectedCharacter>>,
-) {
-    for selected_character in selected_characters {
-        commands
-            .entity(selected_character)
-            .remove::<SelectedCharacter>();
+        select_character(&mut commands, Some(character));
     }
 }
 

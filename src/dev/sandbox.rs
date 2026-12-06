@@ -101,6 +101,33 @@ pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, froze
     }
 }
 
+/// Marks the character with a brain that the workbench inspects while it is open; see
+/// [`select_character`].
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct SelectedCharacter;
+
+/// Selects `character` in place of any other, or clears the selection when it is `None`. A
+/// character gone by the time the command runs leaves nothing selected.
+pub(super) fn select_character(commands: &mut Commands, character: Option<Entity>) {
+    commands.queue(move |world: &mut World| {
+        let mut selected_characters = world.query_filtered::<Entity, With<SelectedCharacter>>();
+        let deselected_characters: Vec<Entity> = selected_characters
+            .iter(world)
+            .filter(|&selected_character| Some(selected_character) != character)
+            .collect();
+        for deselected_character in deselected_characters {
+            world
+                .entity_mut(deselected_character)
+                .remove::<SelectedCharacter>();
+        }
+        if let Some(character) = character
+            && let Ok(mut character) = world.get_entity_mut(character)
+        {
+            character.insert(SelectedCharacter);
+        }
+    });
+}
+
 /// Makes a frozen character's brain decide once; see [`StepBrain`].
 pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(StepBrain);

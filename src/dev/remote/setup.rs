@@ -227,6 +227,26 @@ pub(super) fn freeze_brain(
     Ok(Value::Null)
 }
 
+#[derive(Deserialize)]
+struct SelectParams {
+    entity: Option<u64>,
+}
+
+pub(super) fn select_character(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    brains: Query<(), With<Brain>>,
+) -> BrpResult {
+    let SelectParams { entity } = parse_params(params)?;
+
+    let character = entity
+        .map(|entity| parse_matching_entity(entity, &brains, "has no brain"))
+        .transpose()?;
+    sandbox::select_character(&mut commands, character);
+
+    Ok(Value::Null)
+}
+
 /// Params of a method that takes only a character.
 #[derive(Deserialize)]
 struct CharacterParams {

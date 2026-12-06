@@ -52,9 +52,10 @@ pub struct SightRay {
 }
 
 impl SightRay {
-    /// Sees out to `range`, from `origin_height` above the character, through everything `filter`
-    /// leaves out. Cast it from the height of the body collider, which walls keep clear of: a ray
-    /// from the sprite's center starts inside the wall the character stands under.
+    /// Sees out to `range`, from `origin_height` above the character, blocked only by the colliders
+    /// `filter` keeps, such as walls; characters never block it. Cast it from the height of the
+    /// body collider, which walls keep clear of: a ray from the sprite's center starts inside
+    /// the wall the character stands under.
     pub(in crate::character) fn new(
         range: f32,
         origin_height: f32,
@@ -150,24 +151,23 @@ pub(super) fn update_watched_entity_sight(
         ),
         Without<LocationHints>,
     >,
-    watched_entities: Query<(&Position, Option<&Children>)>,
+    watched_entities: Query<&Position>,
 ) {
     characters.par_iter_mut().for_each(
         |(mut target_info, sight_ray, position, vision, vision_cone, watching)| {
             target_info.in_vision_cone =
                 vision_cone.contains_direction(vision.aim_direction, target_info.direction);
-            target_info.line_of_sight = watched_entities.get(watching.0).is_ok_and(
-                |(watched_position, watched_children)| {
-                    sight_ray_reaches_target(
-                        &spatial_query,
-                        sight_ray,
-                        position.0,
-                        watching.0,
-                        watched_position.0,
-                        watched_children,
-                    )
-                },
-            );
+            target_info.line_of_sight =
+                watched_entities
+                    .get(watching.0)
+                    .is_ok_and(|watched_position| {
+                        sight_ray_reaches_target(
+                            &spatial_query,
+                            sight_ray,
+                            position.0,
+                            watched_position.0,
+                        )
+                    });
         },
     );
 }
@@ -178,26 +178,23 @@ pub(super) fn update_hint_sight(
     spatial_query: SpatialQuery,
     mut location_hints: Query<(&LocationHintOf, &SubjectHintOf, &mut LocationHintSight)>,
     characters: Query<(&SightRay, &Position)>,
-    subjects: Query<(&Position, Option<&Children>)>,
+    subjects: Query<&Position>,
 ) {
     location_hints
         .par_iter_mut()
         .for_each(|(location_hint_of, subject_hint_of, mut sight)| {
-            let subject = subject_hint_of.subject;
             let in_sight =
                 characters
                     .get(location_hint_of.character)
                     .is_ok_and(|(sight_ray, position)| {
                         subjects
-                            .get(subject)
-                            .is_ok_and(|(subject_position, subject_children)| {
+                            .get(subject_hint_of.subject)
+                            .is_ok_and(|subject_position| {
                                 sight_ray_reaches_target(
                                     &spatial_query,
                                     sight_ray,
                                     position.0,
-                                    subject,
                                     subject_position.0,
-                                    subject_children,
                                 )
                             })
                     });
@@ -205,35 +202,29 @@ pub(super) fn update_hint_sight(
         });
 }
 
+/// Whether the target's feet are within the ray's range with nothing that blocks it in between.
 /// The ray runs between the physics positions the collision pipeline holds, so aim and colliders
-/// agree and a small hurtbox is hit at any frame rate.
+/// agree.
 fn sight_ray_reaches_target(
     spatial_query: &SpatialQuery,
     sight_ray: &SightRay,
     position: Vec2,
-    target: Entity,
     target_position: Vec2,
-    target_children: Option<&Children>,
 ) -> bool {
     let ray_origin = position + sight_ray.origin;
     // Aimed at the feet, which a wall never covers, unlike the head of a character standing under
     // one.
     let target_feet = target_position + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
-    let hit = Dir2::new(target_feet - ray_origin)
-        .ok()
-        .and_then(|direction| {
-            spatial_query.cast_ray(
-                ray_origin,
-                direction,
-                sight_ray.range,
-                true,
-                &sight_ray.filter,
-            )
-        });
-    hit.is_some_and(|hit| {
-        hit.entity == target
-            || target_children.is_some_and(|children| children.contains(&hit.entity))
-    })
+    let distance = ray_origin.distance(target_feet);
+    if distance > sight_ray.range {
+        return false;
+    }
+    let Ok(direction) = Dir2::new(target_feet - ray_origin) else {
+        return true;
+    };
+    spatial_query
+        .cast_ray(ray_origin, direction, distance, true, &sight_ray.filter)
+        .is_none()
 }
 
 /// Restarts the [`RecentHit`] on the location hint about a hit's attacker, first spawning the hint

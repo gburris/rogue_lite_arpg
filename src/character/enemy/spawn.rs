@@ -171,10 +171,7 @@ pub(super) fn ground_sight_ray() -> SightRay {
     SightRay::new(
         ENEMY_SIGHT_RANGE,
         CHARACTER_FEET_POS_OFFSET,
-        SpatialQueryFilter::from_mask([
-            GameCollisionLayer::AllyHurtBox,
-            GameCollisionLayer::HighObstacle,
-        ]),
+        SpatialQueryFilter::from_mask(GameCollisionLayer::HighObstacle),
     )
 }
 

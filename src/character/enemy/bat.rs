@@ -261,10 +261,7 @@ fn bat(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scen
         ~SightRay::new(
             BAT_SIGHT_RANGE,
             BAT_BODY_OFFSET,
-            SpatialQueryFilter::from_mask([
-                GameCollisionLayer::AllyHurtBox,
-                GameCollisionLayer::HighObstacle,
-            ]),
+            SpatialQueryFilter::from_mask(GameCollisionLayer::HighObstacle),
         )
         YSort::from_offset(BAT_FEET_POS_OFFSET)
         TurnRate(BAT_TURN_RATE)

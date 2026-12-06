@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED};
+use super::flip_flop::FlipFlopped;
 use super::inspector::Inspector;
 use super::timeline::{LaneMark, LaneMarkLayout, TimelineLane};
 use crate::prelude::*;
@@ -16,6 +17,7 @@ pub(super) const TIMELINE_SPAN: f32 = 12.0;
 pub(super) struct TimelineRecord {
     motion_spans: VecDeque<MotionSpan>,
     motion_ends: VecDeque<RecordedMotionEnd>,
+    flip_flop_times: VecDeque<f32>,
     action_uses: VecDeque<RecordedActionUse>,
     perception_changes: VecDeque<RecordedPerceptionChange>,
     player_hint: PlayerHintState,
@@ -149,6 +151,10 @@ impl TimelineRecord {
             .find(|decision| decision.score_trace.decided_at <= time)
     }
 
+    fn record_flip_flop(&mut self, now: f32) {
+        self.flip_flop_times.push_back(now);
+    }
+
     fn record_action_use(&mut self, key: ActionKey, now: f32) {
         self.action_uses.push_back(RecordedActionUse {
             key,
@@ -199,6 +205,13 @@ impl TimelineRecord {
             self.motion_ends.pop_front();
         }
         while self
+            .flip_flop_times
+            .front()
+            .is_some_and(|&flip_flopped_at| flip_flopped_at < window_start)
+        {
+            self.flip_flop_times.pop_front();
+        }
+        while self
             .perception_changes
             .front()
             .is_some_and(|change| change.happened_at < window_start)
@@ -241,7 +254,10 @@ impl TimelineRecord {
                     };
                     lay_out(mark, motion_end.ended_at, motion_end.ended_at)
                 });
-                bars.chain(end_ticks).collect()
+                let flip_flop_ticks = self.flip_flop_times.iter().map(|&flip_flopped_at| {
+                    lay_out(LaneMark::FlipFlop, flip_flopped_at, flip_flopped_at)
+                });
+                bars.chain(end_ticks).chain(flip_flop_ticks).collect()
             }
             TimelineLane::Action => {
                 let ends = self
@@ -363,6 +379,21 @@ pub(super) fn on_motion_finished(
     }
     for mut timeline_record in &mut timeline_records {
         timeline_record.record_motion_end(finished.key, virtual_time.elapsed_secs());
+    }
+}
+
+/// Records a flip-flop of the inspected character.
+pub(super) fn on_flip_flopped(
+    flip_flopped: On<FlipFlopped>,
+    virtual_time: Res<Time<Virtual>>,
+    inspected_characters: Query<(), With<Inspector>>,
+    mut timeline_records: Query<&mut TimelineRecord>,
+) {
+    if !inspected_characters.contains(flip_flopped.character) {
+        return;
+    }
+    for mut timeline_record in &mut timeline_records {
+        timeline_record.record_flip_flop(virtual_time.elapsed_secs());
     }
 }
 

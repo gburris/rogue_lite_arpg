@@ -3,6 +3,7 @@ mod brain_controls;
 mod collapsible;
 mod colors;
 mod cooldown_wheel;
+mod flip_flop;
 mod gizmos;
 mod hint_list;
 mod inspector;
@@ -28,6 +29,7 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
+use self::flip_flop::RecentMotionBehaviors;
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use self::sandbox_panels::SpawnTool;
 use self::selection::DraggedCharacter;
@@ -50,9 +52,11 @@ pub(super) fn plugin(app: &mut App) {
         gizmos::plugin,
     ))
     .insert_resource(UiTheme(create_dark_theme()))
+    .register_required_components::<Brain, RecentMotionBehaviors>()
     .add_observer(cooldown_wheel::on_action_took_effect)
     .add_observer(timeline_record::on_action_took_effect)
     .add_observer(timeline_record::on_motion_finished)
+    .add_observer(timeline_record::on_flip_flopped)
     .configure_sets(
         Update,
         PanelRefreshSystems
@@ -137,7 +141,11 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(PanelRefreshSystems),
             )
                 .chain(),
-            timeline_record::record_timeline.in_set(InGameSystems::Measure),
+            (
+                flip_flop::detect_flip_flops,
+                timeline_record::record_timeline,
+            )
+                .in_set(InGameSystems::Measure),
         ),
     )
     // After the camera follows the player and before UI layout, so tags never trail the camera.

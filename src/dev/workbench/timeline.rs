@@ -3,7 +3,7 @@ use bevy::feathers::containers::flex_spacer;
 use bevy::prelude::*;
 
 use super::collapsible::collapsible_panel;
-use super::colors::{BLUE, PINK, motion_color};
+use super::colors::{BLUE, ORANGE, PINK, motion_color};
 use super::inspector::InspectorOf;
 use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
 use super::widgets::{dim_label, mono_text, row_name};
@@ -33,6 +33,9 @@ const MOTION_END_TICK_WIDTH: Val = Val::Px(4.0);
 const LANE_OVERHANG: f32 = 3.0;
 
 const SCRUB_CURSOR_WIDTH: Val = Val::Px(2.0);
+
+/// Width of a flip-flop tick, with its dark outline.
+const FLIP_FLOP_TICK_WIDTH: Val = Val::Px(5.0);
 
 /// Width of the box a perception glyph is centered in, in logical pixels.
 const PERCEPTION_GLYPH_WIDTH: f32 = 10.0;
@@ -70,6 +73,9 @@ pub(super) enum LaneMark {
     MotionBar { motion: MotionKey },
     /// A tick where a finite motion ended, drawn over the bars.
     MotionEnd { motion: MotionKey },
+    /// A tick where the motion behavior flip-flopped; see
+    /// [`FlipFlopped`](super::flip_flop::FlipFlopped).
+    FlipFlop,
     /// A tick where a use took effect, named until the next one.
     ActionUse { key: ActionKey },
     /// A glyph where the hint about the player changed.
@@ -104,6 +110,7 @@ impl LaneMarkLayout {
         match self.mark {
             LaneMark::MotionBar { .. } | LaneMark::ActionUse { .. } => percent(self.width * 100.0),
             LaneMark::MotionEnd { .. } => MOTION_END_TICK_WIDTH,
+            LaneMark::FlipFlop => FLIP_FLOP_TICK_WIDTH,
             LaneMark::ScrubCursor => SCRUB_CURSOR_WIDTH,
             LaneMark::Perception { .. } => px(PERCEPTION_GLYPH_WIDTH),
         }
@@ -213,7 +220,10 @@ pub(super) fn refresh_timeline(
 fn spawn_lane_mark(commands: &mut Commands, lane: Entity, layout: LaneMarkLayout) {
     match layout.mark {
         LaneMark::MotionBar { motion } => commands.spawn_scene(motion_bar(lane, layout, motion)),
-        LaneMark::MotionEnd { .. } => commands.spawn_scene(motion_end_tick(lane, layout)),
+        LaneMark::MotionEnd { .. } => {
+            commands.spawn_scene(motion_lane_tick(lane, layout, PINK.bright))
+        }
+        LaneMark::FlipFlop => commands.spawn_scene(motion_lane_tick(lane, layout, ORANGE.bright)),
         LaneMark::ActionUse { key } => commands.spawn_scene(action_use_tick(lane, layout, key)),
         LaneMark::Perception { change } => {
             commands.spawn_scene(perception_glyph(lane, layout, change))
@@ -251,6 +261,8 @@ fn timeline_panel(dock: Entity, inspector: Entity) -> impl Scene {
             }
             Children [
                 @legend_entry("\u{2502}", PINK.bright, "finite motion ended")
+                --
+                @legend_entry("\u{2502}", ORANGE.bright, "flip-flop")
                 --
                 @legend_entry("\u{2502}", Color::WHITE, "action took effect")
                 --
@@ -348,7 +360,7 @@ fn motion_bar(lane: Entity, layout: LaneMarkLayout, motion: MotionKey) -> impl S
     }
 }
 
-fn motion_end_tick(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
+fn motion_lane_tick(lane: Entity, layout: LaneMarkLayout, color: Color) -> impl Scene {
     bsn! {
         ~{layout.mark}
         ChildOf(lane)
@@ -361,7 +373,7 @@ fn motion_end_tick(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
             margin: UiRect::left(px(-2)),
             border: UiRect::horizontal(px(1)),
         }
-        BackgroundColor({PINK.bright})
+        BackgroundColor(color)
         BorderColor::all(BAR_END_COLOR)
         Pickable::IGNORE
     }

@@ -52,6 +52,15 @@ pub struct Brain {
     next_decision_at: f32,
 }
 
+/// The behavior holding a brain's motion slot, as dev tools read it.
+#[cfg(feature = "dev")]
+#[derive(Clone, Copy, Debug)]
+pub struct HeldMotionBehavior {
+    pub name: &'static str,
+    pub started_at: f32,
+    pub is_committed: bool,
+}
+
 impl Brain {
     /// Starts `definition` with both slots empty.
     pub fn new(definition: &'static BrainDefinition) -> Self {
@@ -89,6 +98,17 @@ impl Brain {
                 running.started_at,
             )
         })
+    }
+
+    /// The behavior holding the motion slot; `None` while the slot is empty.
+    #[cfg(feature = "dev")]
+    pub fn motion_behavior(&self) -> Option<HeldMotionBehavior> {
+        self.current_motion_behavior()
+            .map(|(running, _)| HeldMotionBehavior {
+                name: self.definition_of_running_behavior(running).name,
+                started_at: running.started_at,
+                is_committed: running.committed,
+            })
     }
 
     /// Whether a committed behavior holds either slot.

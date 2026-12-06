@@ -233,7 +233,8 @@ RecipeFile(
     arenas: [
         (
             // Six rooms of fixed enemy groups off an enemy-free lobby, for testing enemy
-            // AI. F1 opens it in dev builds; its exit returns to normal generation.
+            // AI. The workbench's World panel opens it in dev builds; its exit returns to
+            // normal generation.
             name: "AiTestArena",
             size_x_range: (78, 78),
             size_y_range: (51, 51),

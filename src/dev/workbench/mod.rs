@@ -2,6 +2,7 @@ mod behavior_list;
 mod brain_controls;
 mod collapsible;
 mod colors;
+mod consideration_row;
 mod cooldown_wheel;
 mod flip_flop;
 mod gizmos;
@@ -112,6 +113,7 @@ pub(super) fn plugin(app: &mut App) {
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     timeline::match_timeline_to_inspector,
+                    consideration_row::draw_curve_plots,
                     timeline::clear_scrub_unless_paused,
                     inspector::match_character_sliders_to_inspected_character,
                     (
@@ -126,6 +128,7 @@ pub(super) fn plugin(app: &mut App) {
                     inspector::refresh_inspector_status,
                     brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
+                    consideration_row::refresh_consideration_rows,
                     hint_list::refresh_hint_list,
                     timeline::refresh_timeline,
                     sandbox_panels::refresh_seed_readout,

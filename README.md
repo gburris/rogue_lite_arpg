@@ -483,6 +483,7 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
   current one, and defeats every enemy.
 - **Inspector** opens when you click a character with a brain. It freezes, steps or clears that
   character's brain, sets its health and mana, defeats it, and shows what its brain is doing.
+  Expanding a behavior row plots each consideration's curve, with a dot at the input it scored.
 - **Timeline** opens with the inspector, along the bottom. Over the last 12 seconds of game time,
   it shows the motions the inspected character ran, each use that took effect, and each change in
   its location hint about the player. An orange tick marks a flip-flop: its brain swapped a

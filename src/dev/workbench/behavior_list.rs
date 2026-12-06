@@ -1,5 +1,3 @@
-use std::fmt::Write as _;
-
 use bevy::ecs::system::SystemParam;
 use bevy::feathers::constants::size;
 use bevy::prelude::*;
@@ -8,11 +6,12 @@ use super::collapsible::{
     CollapsibleBody, Expansion, collapsible_chevron, collapsible_header, collapsible_section,
 };
 use super::colors::{BLUE, ORANGE};
+use super::consideration_row::consideration_row;
 use super::inspector::Inspector;
 use super::timeline::TimelineScrub;
 use super::timeline_record::{RecordedDecision, TimelineRecord};
 use super::widgets::{
-    Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
+    Meter, TextTone, dim_label, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
     set_text_if_changed,
 };
 use crate::prelude::*;
@@ -30,9 +29,6 @@ const RUNNING_ROW_ALPHA: f32 = 0.18;
 
 /// Alpha of the score bar of a behavior that sat out the decision.
 const SKIPPED_BAR_ALPHA: f32 = 0.35;
-
-/// Characters of a consideration's name before its score, so the scores line up.
-const CONSIDERATION_NAME_COLUMNS: usize = 20;
 
 /// The rows of the inspector's behavior list, sorted by score.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -55,7 +51,10 @@ pub(super) enum BehaviorRowText {
     Score,
     /// A losing behavior's weakest consideration, or why a behavior sat out.
     Note,
-    Considerations,
+    /// Why a behavior sat out, in its expanded body.
+    SkipReason,
+    /// The bonus a running behavior's score gets, in its expanded body.
+    Momentum,
 }
 
 /// The behavior section's status: how long ago the inspected character last decided.
@@ -220,7 +219,10 @@ pub(super) fn refresh_behavior_list(
                 row_texts.get_mut(row_part)
             {
                 let (value, color) = describe_row_text(row_text, summary);
-                if row_text == BehaviorRowText::Note {
+                if matches!(
+                    row_text,
+                    BehaviorRowText::Note | BehaviorRowText::SkipReason | BehaviorRowText::Momentum
+                ) {
                     set_shown_if_changed(&mut node, !value.is_empty());
                 }
                 set_text_if_changed(&mut text, &value);
@@ -266,9 +268,14 @@ fn place_momentum_bonus(
     }
 }
 
-/// The inspector's behavior section: one collapsed row per behavior of the brain.
-pub(super) fn behavior_section(behavior_count: usize) -> impl Scene {
-    let behavior_rows: Vec<_> = (0..behavior_count).map(behavior_row).collect();
+/// The inspector's behavior section: one collapsed row per behavior of `definition`.
+pub(super) fn behavior_section(definition: &'static BrainDefinition) -> impl Scene {
+    let behavior_rows: Vec<_> = definition
+        .behaviors
+        .iter()
+        .enumerate()
+        .map(|(index, behavior)| behavior_row(index, behavior.considerations().len()))
+        .collect();
     collapsible_section(
         "BEHAVIORS",
         Expansion::Expanded,
@@ -285,7 +292,13 @@ pub(super) fn behavior_section(behavior_count: usize) -> impl Scene {
 }
 
 /// A behavior row, collapsed at first, whose body lists its considerations.
-fn behavior_row(index: usize) -> impl Scene {
+fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
+    let consideration_rows: Vec<_> = (0..consideration_count)
+        .map(|consideration| consideration_row(index, consideration))
+        .collect();
+    let constant_score_note = (consideration_count == 0).then(|| {
+        bsn_list! { @dim_label("No considerations: a constant score.", size::EXTRA_SMALL_FONT) }
+    });
     bsn! {
         ~{BehaviorRow { index }}
         ~{Expansion::Collapsed}
@@ -333,6 +346,8 @@ fn behavior_row(index: usize) -> impl Scene {
             CollapsibleBody
             Node {
                 display: Display::None,
+                flex_direction: FlexDirection::Column,
+                row_gap: px(4),
                 margin: UiRect { left: ROW_DETAIL_INDENT, top: px(2), bottom: px(2) },
                 padding: UiRect::left(px(6)),
                 border: UiRect::left(px(2)),
@@ -340,7 +355,24 @@ fn behavior_row(index: usize) -> impl Scene {
             BorderColor::all(BLUE.dim)
             Children [
                 @dim_mono_text(size::EXTRA_SMALL_FONT)
-                ~{BehaviorRowText::Considerations}
+                ~{BehaviorRowText::SkipReason}
+                Node {
+                    display: Display::None,
+                }
+                --
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
+                }
+                Children [ {consideration_rows} ]
+                --
+                {constant_score_note}
+                --
+                @dim_mono_text(size::EXTRA_SMALL_FONT)
+                ~{BehaviorRowText::Momentum}
+                Node {
+                    display: Display::None,
+                }
             ]
         ]
     }
@@ -388,10 +420,19 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
                 .unwrap_or_default(),
             TextTone::Dim.color(),
         ),
-        BehaviorRowText::Considerations => (
+        BehaviorRowText::SkipReason => (
             summary
                 .explanation
-                .map(describe_considerations)
+                .and_then(|explanation| explanation.skipped)
+                .map(|reason| format!("sat out: {}", reason.label()))
+                .unwrap_or_default(),
+            TextTone::Dim.color(),
+        ),
+        BehaviorRowText::Momentum => (
+            summary
+                .explanation
+                .filter(|explanation| explanation.momentum > 1.0)
+                .map(|explanation| format!("momentum x{:.2}", explanation.momentum))
                 .unwrap_or_default(),
             TextTone::Dim.color(),
         ),
@@ -416,37 +457,9 @@ fn describe_weakest_consideration(explanation: &BehaviorScoreExplanation) -> Str
         .unwrap_or_default()
 }
 
-/// Why the behavior sat out, if it did, then one line per consideration: its name, its score and
-/// the raw input it scored.
-fn describe_considerations(explanation: &BehaviorScoreExplanation) -> String {
-    let mut text = String::new();
-    if let Some(reason) = explanation.skipped {
-        let _ = writeln!(text, "sat out: {}", reason.label());
-    }
-    if explanation.considerations.is_empty() {
-        text.push_str("No considerations: a constant score.");
-    }
-    for (line, consideration) in explanation.considerations.iter().enumerate() {
-        if line > 0 {
-            text.push('\n');
-        }
-        let _ = write!(
-            text,
-            "{:<CONSIDERATION_NAME_COLUMNS$.CONSIDERATION_NAME_COLUMNS$}{:>5}  {}",
-            consideration.name,
-            format_trace_value(consideration.score),
-            format_trace_value(consideration.raw),
-        );
-    }
-    if explanation.momentum > 1.0 {
-        let _ = write!(text, "\nmomentum x{:.2}", explanation.momentum);
-    }
-    text
-}
-
 /// A score or input as the inspector shows it: `none` when missing, and `far` when out of reach,
 /// which a reach fraction reports as `f32::MAX`.
-fn format_trace_value(value: Option<f32>) -> String {
+pub(super) fn format_trace_value(value: Option<f32>) -> String {
     match value {
         None => "none".to_owned(),
         Some(value) if value >= f32::MAX => "far".to_owned(),

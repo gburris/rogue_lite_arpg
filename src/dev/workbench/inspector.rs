@@ -145,13 +145,12 @@ pub(super) fn match_inspector_to_selection(
         }
     }
     if let Some((character_name, brain, has_mana, false)) = selected_character {
-        let behavior_count = brain.definition().behaviors.len();
         commands.spawn_scene(inspector_panel(
             dock,
             character_name.entity,
             character_name.display_name(),
             has_mana,
-            behavior_count,
+            brain.definition(),
         ));
     }
 }
@@ -320,7 +319,7 @@ fn inspector_panel(
     character: Entity,
     title: String,
     has_mana: bool,
-    behavior_count: usize,
+    brain_definition: &'static BrainDefinition,
 ) -> impl Scene {
     let inspector_of = InspectorOf { character };
     let mana_slider = has_mana.then(|| bsn_list! { @character_slider(CharacterSlider::Mana) });
@@ -384,7 +383,7 @@ fn inspector_panel(
                     @slot_readout("action", StatusLine::Action)
                 ]
                 --
-                @behavior_section(behavior_count)
+                @behavior_section(brain_definition)
                 --
                 @hint_section()
             ]

@@ -55,6 +55,12 @@ impl<V: BrainVocabulary> Behavior<V> {
         }
     }
 
+    /// The considerations whose scores make up this behavior's score.
+    #[cfg(feature = "dev")]
+    pub fn considerations(&self) -> &'static [Consideration<V>] {
+        self.considerations
+    }
+
     /// When this behavior wins, it starts only with probability `chance`. On a miss, the next best
     /// behavior takes the slot and this one cannot win for `retry_seconds`.
     pub const fn with_start_chance(self, chance: f32, retry_seconds: f32) -> Self {

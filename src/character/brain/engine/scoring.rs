@@ -20,6 +20,32 @@ impl<V: BrainVocabulary> Consideration<V> {
             ..self
         }
     }
+
+    /// The score for a present `raw` input, before its behavior starts or, with `is_current`,
+    /// while it holds a slot; `None` when the score mapping rejects `raw`.
+    #[cfg(feature = "dev")]
+    pub fn score_raw_input(&self, raw: f32, is_current: bool) -> Option<f32> {
+        score_consideration(self, Some(raw), is_current)
+    }
+
+    /// The raw inputs worth plotting: a curve's range, or the stretch around a threshold's enter
+    /// and exit points, with a margin on each side of their gap or half the larger point's size,
+    /// whichever is wider.
+    #[cfg(feature = "dev")]
+    pub fn plotted_input_span(&self) -> Interval {
+        const MIN_THRESHOLD_MARGIN: f32 = 0.5;
+        match self.score_mapping {
+            ScoreMapping::Curve { range, .. } => range,
+            ScoreMapping::Threshold { enter, exit } => {
+                let low = enter.min(exit);
+                let high = enter.max(exit);
+                let margin = (high - low)
+                    .max(low.abs().max(high.abs()) * 0.5)
+                    .max(MIN_THRESHOLD_MARGIN);
+                Interval::new(low - margin, high + margin)
+            }
+        }
+    }
 }
 
 /// How a consideration turns its raw input into a `0.0..=1.0` score.

@@ -53,6 +53,12 @@ impl Interval {
         ((value - self.min.midpoint(self.max)) / half_width).clamp(-1.0, 1.0)
     }
 
+    /// The value `fraction` of the way from `min` to `max`.
+    #[cfg(feature = "dev")]
+    pub fn interpolate(self, fraction: f32) -> f32 {
+        self.min + (self.max - self.min) * fraction
+    }
+
     /// Maps `raw` onto `0.0..=1.0` across the interval, clamping outside it.
     pub fn normalize_clamped(self, raw: f32) -> Option<f32> {
         if !raw.is_finite() {

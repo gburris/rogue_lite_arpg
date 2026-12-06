@@ -24,6 +24,7 @@ const SWOOP_BLOCKED_SECONDS: f32 = 0.2;
 pub struct Swoop {
     extra_speed: f32,
     exit_turn: f32,
+    max_exit_distance: f32,
 }
 
 impl Default for Swoop {
@@ -31,6 +32,18 @@ impl Default for Swoop {
         Self {
             extra_speed: SWOOP_EXTRA_SPEED,
             exit_turn: SWOOP_EXIT_TURN,
+            max_exit_distance: f32::INFINITY,
+        }
+    }
+}
+
+impl Swoop {
+    /// Ends the swoop at most `max_exit_distance` from the target, rather than as far out as it
+    /// started.
+    pub fn with_max_exit_distance(self, max_exit_distance: f32) -> Self {
+        Self {
+            max_exit_distance,
+            ..self
         }
     }
 }
@@ -85,7 +98,7 @@ impl MotionProgress for SwoopProgress {
             SwoopPath::new(
                 input.position,
                 target.position,
-                target.distance,
+                target.distance.min(swoop.max_exit_distance),
                 input.heading,
                 swoop.exit_turn,
             )

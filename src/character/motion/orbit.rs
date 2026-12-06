@@ -38,6 +38,15 @@ impl Orbit {
         }
     }
 
+    /// Pulls back toward the held distance with up to `radial_gain` times the strength it circles
+    /// with.
+    pub fn with_radial_gain(self, radial_gain: f32) -> Self {
+        Self {
+            radial_gain,
+            ..self
+        }
+    }
+
     pub fn with_distance_offset_spread(self, half_width: f32) -> Self {
         Self {
             distance_offset_spread: Spread::new(half_width),

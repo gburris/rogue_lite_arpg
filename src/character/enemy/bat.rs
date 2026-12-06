@@ -7,8 +7,8 @@ use crate::character::animation::AnimationSheet;
 use crate::character::brain::{
     Action, Behavior, BrainDefinition, CAST_DISTANCE_RANGE, CAST_HYSTERESIS, CAST_MAX_RANGE,
     CAST_MIN_RANGE, CHASE_CAST_RANGE, CommitPolicy, Consideration, ConsiderationInput, Curve,
-    INSIDE_OUTER_CAST_EDGE, LINE_OF_SIGHT, RETURN_TO_HOME, SEEK_LOST_TARGET, WANDER, consideration,
-    distance_threshold, flag, flag_kept_while_current, reach_fraction_threshold, within_reach,
+    LINE_OF_SIGHT, RETURN_TO_HOME, SEEK_LOST_TARGET, WANDER, consideration, distance_threshold,
+    flag, flag_kept_while_current, reach_fraction_threshold, within_reach,
 };
 use crate::character::motion::{KeepDistance, MotionKey, MotionSources, Orbit, Swoop, TurnRate};
 use crate::character::perception::SightRay;
@@ -23,6 +23,12 @@ const BITE: Action = Action::Use(BITE_KEY);
 /// Core of the cast distance range, which a bat backs out to after a swoop.
 const CAST_CORE_DISTANCE_RANGE: Interval =
     Interval::new(CAST_MIN_RANGE + 20.0, CAST_MAX_RANGE - 20.0);
+
+/// Distance past the outer cast edge out to which a running orbit keeps the motion slot.
+const ORBIT_OUTER_EDGE_MARGIN: f32 = 150.0;
+
+/// How hard a bat's orbit pulls back toward its held distance; see [`Orbit::with_radial_gain`].
+const BAT_ORBIT_RADIAL_GAIN: f32 = 2.0;
 
 /// Seconds before a bat can swoop again after a swoop ends or misses its start roll.
 const SWOOP_COOLDOWN: f32 = 2.0;
@@ -68,6 +74,11 @@ const BREATH_WARMED_UP: Consideration = consideration(
     Interval::new(1.0, 2.0),
     Curve::Linear,
 );
+const INSIDE_ORBIT_OUTER_EDGE: Consideration = distance_threshold(
+    "inside orbit outer edge",
+    CAST_MAX_RANGE,
+    CAST_MAX_RANGE + ORBIT_OUTER_EDGE_MARGIN,
+);
 // Both enter at one shared distance, so a bat with no incumbent always has one of the two.
 const PAST_INNER_CAST_EDGE: Consideration = distance_threshold(
     "past inner cast edge",
@@ -87,7 +98,7 @@ const BAT_ORBIT: Behavior = Behavior::new(
     None,
     CommitPolicy::ContinuouslyScored,
     5.5,
-    &[PAST_INNER_CAST_EDGE, INSIDE_OUTER_CAST_EDGE],
+    &[PAST_INNER_CAST_EDGE, INSIDE_ORBIT_OUTER_EDGE],
 );
 /// Backs out of the target's face toward the core, then hands back to the orbit.
 const BAT_KEEP: Behavior = Behavior::new(
@@ -167,6 +178,10 @@ const BAT_BITE: Behavior = Behavior::new(
 // - A swoop beats an orbit that is already running (5.5 x 1.25 = 6.875).
 // - Keep and orbit never score together: keep holds the slot out to 10 units past the inner cast
 //   edge, where the orbit takes over, and the orbit holds it down to 5 units inside that edge.
+// - Orbit beats chase wherever both score, so chase takes over only past the orbit's outer edge.
+//   The player outruns a bat, so the edge's margin sets how long a target must run straight away
+//   before the bat chases: about 2 s. The strong radial pull keeps strafing and turning from
+//   drifting that far. The orbit enters again at the outer cast edge.
 //
 // Action priority: bite (1.5), breathe (up to 1), idle (0.5).
 // - Idle is the bar an action must beat to fire: 0.5, or 0.625 while it holds the slot.
@@ -256,11 +271,13 @@ fn bat(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scen
         MotionSources [
             {enemy_motion_sources()}
             --
-            ~Orbit::new(CAST_DISTANCE_RANGE).with_distance_offset_spread(BAT_ORBIT_MAX_DISTANCE_OFFSET)
+            ~Orbit::new(CAST_DISTANCE_RANGE)
+                .with_distance_offset_spread(BAT_ORBIT_MAX_DISTANCE_OFFSET)
+                .with_radial_gain(BAT_ORBIT_RADIAL_GAIN)
             --
             ~KeepDistance::new(CAST_CORE_DISTANCE_RANGE)
             --
-            Swoop
+            ~Swoop::default().with_max_exit_distance(CAST_CORE_DISTANCE_RANGE.max())
             ~{Reach(CAST_MAX_RANGE)}
             ~Cooldown::new(SWOOP_COOLDOWN)
         ]

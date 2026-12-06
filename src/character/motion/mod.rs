@@ -18,8 +18,7 @@ use self::motion_source::FiniteMotion;
 pub(super) use self::motion_source::{MotionCommands, MotionFailed, MotionStatus};
 pub use self::motion_source::{MotionKey, MotionSources};
 pub use self::orbit::Orbit;
-pub(super) use self::running_motion::MotionFinished;
-pub use self::running_motion::RunningMotion;
+pub use self::running_motion::{MotionFinished, RunningMotion};
 use self::running_motion::{MotionProgress, MotionStep, RunningMotionOf, SteeringMotionOf};
 use self::steer_input::{
     BlockedTimer, CircleDirection, SteerInput, SteeredCharacter, SteeringTarget, SteeringTargets,

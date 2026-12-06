@@ -49,7 +49,7 @@ pub(super) struct SteeringMotions(Vec<Entity>);
 /// A finite motion ended: it completed, lost its target, was interrupted (see
 /// [`InterruptionState`]), was replaced or was stopped.
 #[derive(EntityEvent, Clone, Copy, Debug)]
-pub(in crate::character) struct MotionFinished {
+pub struct MotionFinished {
     #[event_target]
     pub character: Entity,
     pub key: MotionKey,

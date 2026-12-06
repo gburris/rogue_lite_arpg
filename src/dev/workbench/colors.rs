@@ -9,6 +9,7 @@ pub(super) const RED: WorkbenchColor = WorkbenchColor::from_hue(0.17, 25.0);
 pub(super) const GREEN: WorkbenchColor = WorkbenchColor::from_hue(0.16, 150.0);
 pub(super) const BLUE: WorkbenchColor = WorkbenchColor::from_hue(0.13, 255.0);
 pub(super) const SLATE: WorkbenchColor = WorkbenchColor::from_hue(0.06, 230.0);
+pub(super) const PINK: WorkbenchColor = WorkbenchColor::from_hue(0.16, 350.0);
 pub(super) const GRAY: WorkbenchColor = WorkbenchColor::from_hue(0.02, 260.0);
 
 /// One workbench color in the three strengths its gizmos and panels use: `dim` for context such

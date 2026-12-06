@@ -3,13 +3,14 @@ use bevy::feathers::containers::flex_spacer;
 use bevy::prelude::*;
 
 use super::collapsible::collapsible_panel;
-use super::colors::motion_color;
+use super::colors::{PINK, motion_color};
 use super::inspector::InspectorOf;
 use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
 use super::widgets::{dim_label, mono_text, row_name};
 use crate::prelude::*;
 
-const LANE_HEIGHT: Val = Val::Px(14.0);
+/// Height of a lane, in logical pixels.
+const LANE_HEIGHT: f32 = 14.0;
 
 /// Width of the column naming each lane.
 const LANE_NAME_WIDTH: Val = Val::Px(72.0);
@@ -23,6 +24,13 @@ const BAR_TEXT_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
 const BAR_END_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 
 const USE_TICK_WIDTH: Val = Val::Px(2.0);
+
+/// Width of a finite motion's end tick, with its dark outline.
+const MOTION_END_TICK_WIDTH: Val = Val::Px(4.0);
+
+/// How far a finite motion's end tick reaches above and below its lane, in logical pixels, so it
+/// stands out from bars of any color.
+const MOTION_END_TICK_OVERHANG: f32 = 3.0;
 
 /// Width of the box a perception glyph is centered in, in logical pixels.
 const PERCEPTION_GLYPH_WIDTH: f32 = 10.0;
@@ -58,6 +66,8 @@ pub(super) enum TimelineLane {
 pub(super) enum LaneMark {
     /// A bar over the time a motion ran.
     MotionBar { motion: MotionKey },
+    /// A tick where a finite motion ended, drawn over the bars.
+    MotionEnd { motion: MotionKey },
     /// A tick where a use took effect, named until the next one.
     ActionUse { key: ActionKey },
     /// A glyph where the hint about the player changed.
@@ -81,6 +91,7 @@ impl LaneMarkLayout {
     fn node_width(self) -> Val {
         match self.mark {
             LaneMark::MotionBar { .. } | LaneMark::ActionUse { .. } => percent(self.width * 100.0),
+            LaneMark::MotionEnd { .. } => MOTION_END_TICK_WIDTH,
             LaneMark::Perception { .. } => px(PERCEPTION_GLYPH_WIDTH),
         }
     }
@@ -142,6 +153,7 @@ pub(super) fn refresh_timeline(
 fn spawn_lane_mark(commands: &mut Commands, lane: Entity, layout: LaneMarkLayout) {
     match layout.mark {
         LaneMark::MotionBar { motion } => commands.spawn_scene(motion_bar(lane, layout, motion)),
+        LaneMark::MotionEnd { .. } => commands.spawn_scene(motion_end_tick(lane, layout)),
         LaneMark::ActionUse { key } => commands.spawn_scene(action_use_tick(lane, layout, key)),
         LaneMark::Perception { change } => {
             commands.spawn_scene(perception_glyph(lane, layout, change))
@@ -177,6 +189,8 @@ fn timeline_panel(dock: Entity, inspector: Entity) -> impl Scene {
                 flex_wrap: FlexWrap::Wrap,
             }
             Children [
+                @legend_entry("\u{2502}", PINK.bright, "finite motion ended")
+                --
                 @legend_entry("\u{2502}", Color::WHITE, "action took effect")
                 --
                 @legend_entry(
@@ -221,7 +235,7 @@ fn lane(name: &'static str, timeline_lane: TimelineLane) -> impl Scene {
             ~{timeline_lane}
             Node {
                 flex_grow: 1.0,
-                height: LANE_HEIGHT,
+                height: px(LANE_HEIGHT),
             }
             BackgroundColor(LANE_TRACK_COLOR)
         ]
@@ -269,6 +283,25 @@ fn motion_bar(lane: Entity, layout: LaneMarkLayout, motion: MotionKey) -> impl S
                 linebreak: LineBreak::NoWrap,
             }
         ]
+    }
+}
+
+fn motion_end_tick(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
+    bsn! {
+        ~{layout.mark}
+        ChildOf(lane)
+        Node {
+            position_type: PositionType::Absolute,
+            left: {layout.node_left()},
+            width: {layout.node_width()},
+            top: px(-MOTION_END_TICK_OVERHANG),
+            height: px(LANE_HEIGHT + 2.0 * MOTION_END_TICK_OVERHANG),
+            margin: UiRect::left(px(-2)),
+            border: UiRect::horizontal(px(1)),
+        }
+        BackgroundColor({PINK.bright})
+        BorderColor::all(BAR_END_COLOR)
+        Pickable::IGNORE
     }
 }
 

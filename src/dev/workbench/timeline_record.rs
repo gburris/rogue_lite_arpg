@@ -15,6 +15,7 @@ pub(super) const TIMELINE_SPAN: f32 = 12.0;
 #[derive(Component, Clone, Debug, Default)]
 pub(super) struct TimelineRecord {
     motion_spans: VecDeque<MotionSpan>,
+    motion_ends: VecDeque<RecordedMotionEnd>,
     action_uses: VecDeque<RecordedActionUse>,
     perception_changes: VecDeque<RecordedPerceptionChange>,
     player_hint: PlayerHintState,
@@ -26,6 +27,13 @@ pub(super) struct TimelineRecord {
 struct MotionSpan {
     motion: Option<MotionKey>,
     started_at: f32,
+}
+
+/// A finite motion that ended; see [`MotionFinished`].
+#[derive(Clone, Copy, Debug)]
+struct RecordedMotionEnd {
+    motion: MotionKey,
+    ended_at: f32,
 }
 
 /// A use of one of the character's action sources that took effect.
@@ -98,6 +106,13 @@ impl TimelineRecord {
         }
     }
 
+    fn record_motion_end(&mut self, motion: MotionKey, now: f32) {
+        self.motion_ends.push_back(RecordedMotionEnd {
+            motion,
+            ended_at: now,
+        });
+    }
+
     fn record_action_use(&mut self, key: ActionKey, now: f32) {
         self.action_uses.push_back(RecordedActionUse {
             key,
@@ -134,6 +149,13 @@ impl TimelineRecord {
             self.action_uses.pop_front();
         }
         while self
+            .motion_ends
+            .front()
+            .is_some_and(|motion_end| motion_end.ended_at < window_start)
+        {
+            self.motion_ends.pop_front();
+        }
+        while self
             .perception_changes
             .front()
             .is_some_and(|change| change.happened_at < window_start)
@@ -161,15 +183,22 @@ impl TimelineRecord {
                     .skip(1)
                     .map(|next_span| next_span.started_at)
                     .chain([now]);
-                self.motion_spans
+                let bars = self
+                    .motion_spans
                     .iter()
                     .zip(ends)
                     .filter_map(|(span, ended_at)| {
                         let motion = span.motion?;
                         let mark = LaneMark::MotionBar { motion };
                         Some(lay_out(mark, span.started_at, ended_at))
-                    })
-                    .collect()
+                    });
+                let end_ticks = self.motion_ends.iter().map(|motion_end| {
+                    let mark = LaneMark::MotionEnd {
+                        motion: motion_end.motion,
+                    };
+                    lay_out(mark, motion_end.ended_at, motion_end.ended_at)
+                });
+                bars.chain(end_ticks).collect()
             }
             TimelineLane::Action => {
                 let ends = self
@@ -273,6 +302,21 @@ pub(super) fn record_timeline(
         timeline_record.record_motion(brain.motion(), now);
         timeline_record.record_player_hint(player_hint, now);
         timeline_record.drop_records_before_window(now);
+    }
+}
+
+/// Records a finite motion of the inspected character that ended.
+pub(super) fn on_motion_finished(
+    finished: On<MotionFinished>,
+    virtual_time: Res<Time<Virtual>>,
+    inspected_characters: Query<(), With<Inspector>>,
+    mut timeline_records: Query<&mut TimelineRecord>,
+) {
+    if !inspected_characters.contains(finished.character) {
+        return;
+    }
+    for mut timeline_record in &mut timeline_records {
+        timeline_record.record_motion_end(finished.key, virtual_time.elapsed_secs());
     }
 }
 

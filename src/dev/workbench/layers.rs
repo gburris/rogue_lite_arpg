@@ -8,6 +8,7 @@ use super::collapsible::collapsible_panel;
 use super::flip_flop::DecisionGizmos;
 use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
 use super::motion_gizmos::HomeGizmos;
+use super::reach_gizmos::ReachGizmos;
 use super::widgets::{key_hint_checkbox, key_name, set_marker_if_changed};
 use crate::prelude::*;
 
@@ -16,6 +17,7 @@ use crate::prelude::*;
 pub(super) enum DebugLayer {
     Sight,
     Hints,
+    Reach,
     Home,
     Activity,
     Decision,
@@ -23,9 +25,10 @@ pub(super) enum DebugLayer {
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Sight,
         Self::Hints,
+        Self::Reach,
         Self::Home,
         Self::Activity,
         Self::Decision,
@@ -37,6 +40,7 @@ impl DebugLayer {
         match self {
             Self::Sight => KeyCode::Digit1,
             Self::Hints => KeyCode::Digit2,
+            Self::Reach => KeyCode::Digit4,
             Self::Home => KeyCode::Digit5,
             Self::Activity => KeyCode::Digit6,
             Self::Decision => KeyCode::Digit7,
@@ -48,6 +52,7 @@ impl DebugLayer {
         match self {
             Self::Sight => "Sight",
             Self::Hints => "Hints",
+            Self::Reach => "Reach",
             Self::Home => "Home",
             Self::Activity => "Activity",
             Self::Decision => "Decision",
@@ -64,6 +69,7 @@ impl DebugLayer {
                 config_store.config_mut::<HintGizmos>().0.enabled = enabled;
                 config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
+            Self::Reach => config_store.config_mut::<ReachGizmos>().0.enabled = enabled,
             Self::Home => config_store.config_mut::<HomeGizmos>().0.enabled = enabled,
             Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
             Self::Decision => config_store.config_mut::<DecisionGizmos>().0.enabled = enabled,
@@ -78,6 +84,7 @@ impl DebugLayer {
 const _: () = match DebugLayer::Sight {
     DebugLayer::Sight
     | DebugLayer::Hints
+    | DebugLayer::Reach
     | DebugLayer::Home
     | DebugLayer::Activity
     | DebugLayer::Decision

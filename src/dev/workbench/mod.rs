@@ -10,6 +10,7 @@ mod hint_list;
 mod inspector;
 mod layers;
 mod motion_gizmos;
+mod reach_gizmos;
 mod sandbox_panels;
 mod selection;
 mod tags;
@@ -97,6 +98,7 @@ pub(super) fn plugin(app: &mut App) {
                 toggle::match_combat_controls_to_workbench,
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                reach_gizmos::draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
                 motion_gizmos::draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
                 gizmos::draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
                 flip_flop::draw_flip_flop_halos.run_if(layer_is_shown(DebugLayer::Decision)),

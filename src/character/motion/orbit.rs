@@ -38,6 +38,11 @@ impl Orbit {
         }
     }
 
+    #[cfg(feature = "dev")]
+    pub fn distance_range(&self) -> Interval {
+        self.distance_range
+    }
+
     pub fn with_distance_offset_spread(self, half_width: f32) -> Self {
         Self {
             distance_offset_spread: Spread::new(half_width),

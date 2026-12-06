@@ -7,6 +7,7 @@ use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness}
 use super::flip_flop::DecisionGizmos;
 use super::layers::DebugLayer;
 use super::motion_gizmos::HomeGizmos;
+use super::reach_gizmos::ReachGizmos;
 use super::selection::Selection;
 use crate::prelude::*;
 
@@ -85,6 +86,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_gizmo_group::<ActivityRingGizmos>()
         .init_gizmo_group::<DecisionGizmos>()
         .init_gizmo_group::<HomeGizmos>()
+        .init_gizmo_group::<ReachGizmos>()
         .init_gizmo_group::<SelectionGizmos>()
         .add_systems(Startup, style_gizmo_groups);
 }
@@ -100,6 +102,7 @@ fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<DecisionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HomeGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    style_gizmo_group::<ReachGizmos>(&mut config_store, GizmoLineStyle::Solid);
     config_store.config_mut::<DecisionGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);

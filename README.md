@@ -466,7 +466,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F5 | Dev | Pauses or resumes game time |
 | F7 | Dev | When paused, runs one frame of exactly one fixed step |
 | `` ` `` | Dev | Opens or closes the workbench (see below) |
-| 1–8 | Dev, workbench open | Shows or hides the Sight, Hints, Motion, Reach, Home, Activity, Decision and Physics layers, which stay drawn while the workbench is closed. |
+| 1–7 | Dev, workbench open | Shows or hides the Sight, Hints, Motion, Reach, Home, Activity and Physics layers, which stay drawn while the workbench is closed. |
 | Delete | Dev, workbench open | Despawns the selected character |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent
@@ -480,8 +480,7 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
   swoop's curve. The Reach layer rings each character at the reach of each of its action and motion
   sources, with a white arc for any cooldown left, and draws the edges of the band its orbit holds
   to cast from. The Home layer draws each home area and its arrival radius, with a line home while
-  a character returns. The Decision layer rings each character whose brain just flip-flopped in
-  orange.
+  a character returns.
 - **Spawn** picks an enemy kind. While one is picked, clicking the world places that enemy, and
   holding the button keeps placing more under the mouse.
 - **Player** has an Invincible checkbox that makes the player immune to damage.

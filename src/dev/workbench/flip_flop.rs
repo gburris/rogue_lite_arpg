@@ -1,26 +1,12 @@
 use std::collections::VecDeque;
-use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::colors::{ORANGE, fade};
-use super::gizmos::{ACTIVITY_RING_HALF_SIZE, draw_ellipse_arc, feet_position};
-use super::selection::Selection;
 use crate::prelude::*;
 
 /// Longest a motion behavior can hold the slot before the behavior it replaced wins it back, for
 /// the two swaps to count as a flip-flop, in seconds of game time.
 const FLIP_FLOP_WINDOW: f32 = 0.6;
-
-/// Seconds of game time a flip-flop halo takes to fade out.
-const HALO_FADE_DURATION: f32 = 1.5;
-
-/// How much larger a flip-flop halo is than the activity ring it surrounds.
-const HALO_SCALE: f32 = 1.5;
-
-/// The gizmo group of the Decision layer: flip-flop halos.
-#[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct DecisionGizmos;
 
 /// A character's last few motion behaviors, oldest first, to spot its brain swapping one out and
 /// straight back in; see [`detect_flip_flops`]. Every character with a [`Brain`] has one while
@@ -28,7 +14,6 @@ pub(super) struct DecisionGizmos;
 #[derive(Component, Clone, Debug, Default)]
 pub(super) struct RecentMotionBehaviors {
     behaviors: VecDeque<RecentMotionBehavior>,
-    last_flip_flop_at: Option<f32>,
 }
 
 /// A motion behavior that held the slot, or `None` for an empty slot, from `started_at`.
@@ -106,37 +91,7 @@ fn detect_flip_flops(
             },
         };
         if recent_motion_behaviors.record_motion_behavior(behavior) {
-            recent_motion_behaviors.last_flip_flop_at = Some(virtual_time.elapsed_secs());
             commands.trigger(FlipFlopped { character });
         }
-    }
-}
-
-/// Draws an orange halo around the activity ring of each character that flip-flopped within
-/// [`HALO_FADE_DURATION`], fading as that time runs out.
-pub(super) fn draw_flip_flop_halos(
-    mut gizmos: Gizmos<DecisionGizmos>,
-    virtual_time: Res<Time<Virtual>>,
-    characters: Query<(Entity, &Transform, &RecentMotionBehaviors)>,
-    selection: Selection,
-) {
-    let now = virtual_time.elapsed_secs();
-    for (character, transform, recent_motion_behaviors) in &characters {
-        let Some(last_flip_flop_at) = recent_motion_behaviors.last_flip_flop_at else {
-            continue;
-        };
-        let remaining_share = 1.0 - (now - last_flip_flop_at) / HALO_FADE_DURATION;
-        if remaining_share <= 0.0 {
-            continue;
-        }
-        let color = ORANGE.bright.with_alpha(remaining_share);
-        draw_ellipse_arc(
-            &mut gizmos,
-            feet_position(transform.translation.xy()),
-            ACTIVITY_RING_HALF_SIZE * HALO_SCALE,
-            0.0,
-            TAU,
-            fade(color, selection.emphasis(character)),
-        );
     }
 }

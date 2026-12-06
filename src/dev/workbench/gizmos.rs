@@ -4,7 +4,6 @@ use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
-use super::flip_flop::{self, DecisionGizmos};
 use super::layers::{DebugLayer, layer_is_shown};
 use super::motion_gizmos::{self, HomeGizmos, MotionGizmos};
 use super::reach_gizmos::{self, ReachGizmos};
@@ -84,7 +83,6 @@ pub(super) fn plugin(app: &mut App) {
         .init_gizmo_group::<HintGizmos>()
         .init_gizmo_group::<UntrackedHintGizmos>()
         .init_gizmo_group::<ActivityRingGizmos>()
-        .init_gizmo_group::<DecisionGizmos>()
         .init_gizmo_group::<MotionGizmos>()
         .init_gizmo_group::<HomeGizmos>()
         .init_gizmo_group::<ReachGizmos>()
@@ -104,7 +102,6 @@ pub(super) fn plugin(app: &mut App) {
                 reach_gizmos::draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
                 motion_gizmos::draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
                 draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
-                flip_flop::draw_flip_flop_halos.run_if(layer_is_shown(DebugLayer::Decision)),
             )
                 .in_set(InGameSystems::HudOverlay),
         );
@@ -119,11 +116,9 @@ fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);
     style_gizmo_group::<ActivityRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
     config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
-    style_gizmo_group::<DecisionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<MotionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<HomeGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<ReachGizmos>(&mut config_store, GizmoLineStyle::Solid);
-    config_store.config_mut::<DecisionGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<CameraGizmos>(&mut config_store, GizmoLineStyle::Solid);

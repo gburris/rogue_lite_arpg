@@ -5,7 +5,6 @@ use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
-use super::flip_flop::DecisionGizmos;
 use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
 use super::motion_gizmos::{HomeGizmos, MotionGizmos};
 use super::reach_gizmos::ReachGizmos;
@@ -21,19 +20,17 @@ pub(super) enum DebugLayer {
     Reach,
     Home,
     Activity,
-    Decision,
     Physics,
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Sight,
         Self::Hints,
         Self::Motion,
         Self::Reach,
         Self::Home,
         Self::Activity,
-        Self::Decision,
         Self::Physics,
     ];
 
@@ -46,8 +43,7 @@ impl DebugLayer {
             Self::Reach => KeyCode::Digit4,
             Self::Home => KeyCode::Digit5,
             Self::Activity => KeyCode::Digit6,
-            Self::Decision => KeyCode::Digit7,
-            Self::Physics => KeyCode::Digit8,
+            Self::Physics => KeyCode::Digit7,
         }
     }
 
@@ -59,7 +55,6 @@ impl DebugLayer {
             Self::Reach => "Reach",
             Self::Home => "Home",
             Self::Activity => "Activity",
-            Self::Decision => "Decision",
             Self::Physics => "Physics",
         }
     }
@@ -77,7 +72,6 @@ impl DebugLayer {
             Self::Reach => config_store.config_mut::<ReachGizmos>().0.enabled = enabled,
             Self::Home => config_store.config_mut::<HomeGizmos>().0.enabled = enabled,
             Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
-            Self::Decision => config_store.config_mut::<DecisionGizmos>().0.enabled = enabled,
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
                 config_store.config_mut::<CameraGizmos>().0.enabled = enabled;
@@ -93,7 +87,6 @@ const _: () = match DebugLayer::Sight {
     | DebugLayer::Reach
     | DebugLayer::Home
     | DebugLayer::Activity
-    | DebugLayer::Decision
     | DebugLayer::Physics => {}
 };
 

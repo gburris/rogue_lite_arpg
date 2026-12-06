@@ -48,6 +48,10 @@ pub(super) struct SpawnKindButton {
     kind: EnemyKind,
 }
 
+/// The World panel's readout of the current map's seed.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct SeedReadout;
+
 /// The Player panel's checkbox for the player's [`DevMode::invincible`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct InvincibleCheckbox;
@@ -108,6 +112,21 @@ pub(super) fn match_invincible_checkbox_to_player(
     }
 }
 
+/// Shows the current map's seed in the [`SeedReadout`].
+pub(super) fn refresh_seed_readout(
+    maps: Query<&MapBlueprint>,
+    mut seed_readouts: Query<&mut Readout, With<SeedReadout>>,
+) {
+    let seed = maps
+        .single()
+        .map_or_else(|_| "-".to_owned(), |map| map.seed.to_string());
+    for mut seed_readout in &mut seed_readouts {
+        seed_readout.set_if_neq(Readout {
+            value: seed.clone(),
+        });
+    }
+}
+
 /// The Spawn panel, with one [`SpawnKindButton`] per enemy kind.
 pub(super) fn spawn_panel() -> impl Scene {
     let spawn_kind_buttons: Vec<_> = EnemyKind::ALL
@@ -131,18 +150,21 @@ pub(super) fn player_panel() -> impl Scene {
 }
 
 /// The World panel: the map's seed, a recipe picker that loads the chosen recipe with a new seed,
-/// Rebuild and Reroll for the current recipe, and Defeat enemies. Loading a map closes the
-/// workbench, so the panel shows the map it opened on.
+/// Rebuild and Reroll for the current recipe, and Defeat enemies. The picker starts on the recipe
+/// of the map the workbench opened on.
 pub(super) fn world_panel(recipe_names: &[String], map: Option<&MapBlueprint>) -> impl Scene {
-    let seed = map.map_or_else(|| "-".to_owned(), |map| map.seed.to_string());
     let current_recipe =
         map.and_then(|map| recipe_names.iter().position(|name| *name == map.recipe));
     let recipe_rows = list_rows_from_strings(recipe_names, current_recipe);
     bsn! {
         @collapsible_panel("World", bsn_list! {
+            // The seed goes under its name, since a full-length seed beside it overflows the
+            // panel.
             @readout("seed", size::SMALL_FONT, Val::Auto)
-            Readout {
-                value: {seed},
+            SeedReadout
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexStart,
             }
             --
             @FeathersSelect {

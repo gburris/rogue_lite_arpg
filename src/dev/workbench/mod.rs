@@ -115,6 +115,7 @@ pub(super) fn plugin(app: &mut App) {
                     brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
                     hint_list::refresh_hint_list,
+                    sandbox_panels::refresh_seed_readout,
                     (
                         tags::refresh_enemy_tags,
                         cooldown_wheel::refresh_cooldown_wheels,

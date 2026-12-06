@@ -127,7 +127,8 @@ impl WorldPointer<'_, '_> {
 fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> impl Scene {
     bsn! {
         Workbench
-        DespawnOnExit::<AppState>(AppState::Playing)
+        // Not on leaving `Playing`, so the workbench stays open while a map loads.
+        DespawnOnEnter::<AppState>(AppState::GameOver)
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),

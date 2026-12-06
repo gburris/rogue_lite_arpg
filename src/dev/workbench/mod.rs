@@ -107,6 +107,7 @@ pub(super) fn plugin(app: &mut App) {
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     timeline::match_timeline_to_inspector,
+                    timeline::clear_scrub_unless_paused,
                     inspector::match_character_sliders_to_inspected_character,
                     (
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),

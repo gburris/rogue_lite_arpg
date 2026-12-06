@@ -3,7 +3,7 @@ use bevy::feathers::containers::flex_spacer;
 use bevy::prelude::*;
 
 use super::collapsible::collapsible_panel;
-use super::colors::{PINK, motion_color};
+use super::colors::{BLUE, PINK, motion_color};
 use super::inspector::InspectorOf;
 use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
 use super::widgets::{dim_label, mono_text, row_name};
@@ -28,9 +28,11 @@ const USE_TICK_WIDTH: Val = Val::Px(2.0);
 /// Width of a finite motion's end tick, with its dark outline.
 const MOTION_END_TICK_WIDTH: Val = Val::Px(4.0);
 
-/// How far a finite motion's end tick reaches above and below its lane, in logical pixels, so it
-/// stands out from bars of any color.
-const MOTION_END_TICK_OVERHANG: f32 = 3.0;
+/// How far a finite motion's end tick or the scrub cursor reaches above and below its lane, in
+/// logical pixels, so it stands out from bars of any color.
+const LANE_OVERHANG: f32 = 3.0;
+
+const SCRUB_CURSOR_WIDTH: Val = Val::Px(2.0);
 
 /// Width of the box a perception glyph is centered in, in logical pixels.
 const PERCEPTION_GLYPH_WIDTH: f32 = 10.0;
@@ -72,6 +74,16 @@ pub(super) enum LaneMark {
     ActionUse { key: ActionKey },
     /// A glyph where the hint about the player changed.
     Perception { change: PerceptionChange },
+    /// A line at the [`TimelineScrub`] time.
+    ScrubCursor,
+}
+
+/// The moment of game time the timeline is scrubbed to, set by pressing a lane while the game is
+/// paused. The inspector's behavior list shows the decision made then. It is removed when the game
+/// resumes.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct TimelineScrub {
+    pub(super) time: f32,
 }
 
 /// Where a [`LaneMark`] sits in its lane, as fractions of the lane's width.
@@ -92,8 +104,49 @@ impl LaneMarkLayout {
         match self.mark {
             LaneMark::MotionBar { .. } | LaneMark::ActionUse { .. } => percent(self.width * 100.0),
             LaneMark::MotionEnd { .. } => MOTION_END_TICK_WIDTH,
+            LaneMark::ScrubCursor => SCRUB_CURSOR_WIDTH,
             LaneMark::Perception { .. } => px(PERCEPTION_GLYPH_WIDTH),
         }
+    }
+}
+
+/// While the game is paused, scrubs the timeline to the moment under a press on a lane.
+fn on_lane_pressed(
+    mut press: On<PointerPress>,
+    mut commands: Commands,
+    dev_pause_state: Res<DevPauseState>,
+    virtual_time: Res<Time<Virtual>>,
+    lanes: Query<(&ComputedNode, &UiGlobalTransform), With<TimelineLane>>,
+    timelines: Query<Entity, With<TimelineRecord>>,
+) {
+    press.propagate(false);
+    if *dev_pause_state != DevPauseState::Paused {
+        return;
+    }
+    let Ok((lane_node, lane_transform)) = lanes.get(press.entity) else {
+        return;
+    };
+    let to_logical = lane_node.inverse_scale_factor();
+    let lane_width = lane_node.size().x * to_logical;
+    let lane_left = lane_transform.translation.x * to_logical - lane_width / 2.0;
+    let fraction = ((press.pointer.position.x - lane_left) / lane_width).clamp(0.0, 1.0);
+    let time = virtual_time.elapsed_secs() - TIMELINE_SPAN * (1.0 - fraction);
+    for timeline in &timelines {
+        commands.entity(timeline).insert(TimelineScrub { time });
+    }
+}
+
+/// Ends scrubbing once the game is no longer paused.
+pub(super) fn clear_scrub_unless_paused(
+    mut commands: Commands,
+    dev_pause_state: Res<DevPauseState>,
+    scrubbed_timelines: Query<Entity, With<TimelineScrub>>,
+) {
+    if *dev_pause_state == DevPauseState::Paused {
+        return;
+    }
+    for timeline in &scrubbed_timelines {
+        commands.entity(timeline).remove::<TimelineScrub>();
     }
 }
 
@@ -116,13 +169,20 @@ pub(super) fn match_timeline_to_inspector(
 pub(super) fn refresh_timeline(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
-    timeline_record: Single<&TimelineRecord>,
+    timeline: Single<(&TimelineRecord, Option<&TimelineScrub>)>,
     lanes: Query<(Entity, &TimelineLane, Option<&Children>)>,
     mut lane_marks: Query<(&LaneMark, &mut Node)>,
 ) {
     let now = virtual_time.elapsed_secs();
+    let (timeline_record, scrub) = *timeline;
+    let scrub_cursor = scrub.map(|scrub| LaneMarkLayout {
+        mark: LaneMark::ScrubCursor,
+        left: (scrub.time - (now - TIMELINE_SPAN)) / TIMELINE_SPAN,
+        width: 0.0,
+    });
     for (lane, &timeline_lane, marks) in &lanes {
-        let layouts = timeline_record.lay_out_lane(timeline_lane, now);
+        let mut layouts = timeline_record.lay_out_lane(timeline_lane, now);
+        layouts.extend(scrub_cursor);
         let marks = marks.map_or(&[][..], |marks| &marks[..]);
         let marks_match_layouts = marks.len() == layouts.len()
             && marks.iter().zip(&layouts).all(|(&mark, layout)| {
@@ -158,6 +218,7 @@ fn spawn_lane_mark(commands: &mut Commands, lane: Entity, layout: LaneMarkLayout
         LaneMark::Perception { change } => {
             commands.spawn_scene(perception_glyph(lane, layout, change))
         }
+        LaneMark::ScrubCursor => commands.spawn_scene(scrub_cursor(lane, layout)),
     };
 }
 
@@ -238,6 +299,7 @@ fn lane(name: &'static str, timeline_lane: TimelineLane) -> impl Scene {
                 height: px(LANE_HEIGHT),
             }
             BackgroundColor(LANE_TRACK_COLOR)
+            on(on_lane_pressed)
         ]
     }
 }
@@ -294,13 +356,30 @@ fn motion_end_tick(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
             position_type: PositionType::Absolute,
             left: {layout.node_left()},
             width: {layout.node_width()},
-            top: px(-MOTION_END_TICK_OVERHANG),
-            height: px(LANE_HEIGHT + 2.0 * MOTION_END_TICK_OVERHANG),
+            top: px(-LANE_OVERHANG),
+            height: px(LANE_HEIGHT + 2.0 * LANE_OVERHANG),
             margin: UiRect::left(px(-2)),
             border: UiRect::horizontal(px(1)),
         }
         BackgroundColor({PINK.bright})
         BorderColor::all(BAR_END_COLOR)
+        Pickable::IGNORE
+    }
+}
+
+fn scrub_cursor(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
+    bsn! {
+        ~{layout.mark}
+        ChildOf(lane)
+        Node {
+            position_type: PositionType::Absolute,
+            left: {layout.node_left()},
+            width: {layout.node_width()},
+            top: px(-LANE_OVERHANG),
+            height: px(LANE_HEIGHT + 2.0 * LANE_OVERHANG),
+            margin: UiRect::left(px(-1)),
+        }
+        BackgroundColor({BLUE.bright})
         Pickable::IGNORE
     }
 }

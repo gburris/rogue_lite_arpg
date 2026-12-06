@@ -19,6 +19,14 @@ pub(super) struct TimelineRecord {
     action_uses: VecDeque<RecordedActionUse>,
     perception_changes: VecDeque<RecordedPerceptionChange>,
     player_hint: PlayerHintState,
+    decisions: VecDeque<RecordedDecision>,
+}
+
+/// A decision of the inspected character: its [`ScoreTrace`], and the behaviors it left running.
+#[derive(Clone, Debug)]
+pub(super) struct RecordedDecision {
+    pub(super) score_trace: ScoreTrace,
+    pub(super) running_behavior_names: Vec<&'static str>,
 }
 
 /// A stretch of game time over which the motion slot held one motion, or stayed empty. It lasts
@@ -113,6 +121,34 @@ impl TimelineRecord {
         });
     }
 
+    /// Copies `score_trace` when it holds a decision newer than the last one recorded. Recording
+    /// runs once a frame, so of several decisions in one frame only the last is kept.
+    fn record_decision(&mut self, score_trace: &ScoreTrace, brain: &Brain) {
+        if score_trace.behavior_explanations.is_empty()
+            || self
+                .decisions
+                .back()
+                .is_some_and(|decision| decision.score_trace.decided_at == score_trace.decided_at)
+        {
+            return;
+        }
+        self.decisions.push_back(RecordedDecision {
+            score_trace: score_trace.clone(),
+            running_behavior_names: brain
+                .running_behavior_starts()
+                .map(|(name, _)| name)
+                .collect(),
+        });
+    }
+
+    /// The last decision made at or before `time`.
+    pub(super) fn find_decision_at(&self, time: f32) -> Option<&RecordedDecision> {
+        self.decisions
+            .iter()
+            .rev()
+            .find(|decision| decision.score_trace.decided_at <= time)
+    }
+
     fn record_action_use(&mut self, key: ActionKey, now: f32) {
         self.action_uses.push_back(RecordedActionUse {
             key,
@@ -147,6 +183,13 @@ impl TimelineRecord {
             .is_some_and(|next_use| next_use.took_effect_at <= window_start)
         {
             self.action_uses.pop_front();
+        }
+        while self
+            .decisions
+            .get(1)
+            .is_some_and(|next_decision| next_decision.score_trace.decided_at <= window_start)
+        {
+            self.decisions.pop_front();
         }
         while self
             .motion_ends
@@ -280,16 +323,16 @@ fn list_perception_changes(
     }
 }
 
-/// Records the inspected character's motion and its hint about the player in its
+/// Records the inspected character's motion, its hint about the player and its decisions in its
 /// [`TimelineRecord`].
 pub(super) fn record_timeline(
     virtual_time: Res<Time<Virtual>>,
-    inspected_character: Single<(Entity, &Brain), With<Inspector>>,
+    inspected_character: Single<(Entity, &Brain, Option<&ScoreTrace>), With<Inspector>>,
     players: Query<(), With<Player>>,
     known_targets: KnownTargets,
     mut timeline_records: Query<&mut TimelineRecord>,
 ) {
-    let (character, brain) = *inspected_character;
+    let (character, brain, score_trace) = *inspected_character;
     let now = virtual_time.elapsed_secs();
     let player_hint = known_targets
         .hints(character)
@@ -301,6 +344,9 @@ pub(super) fn record_timeline(
     for mut timeline_record in &mut timeline_records {
         timeline_record.record_motion(brain.motion(), now);
         timeline_record.record_player_hint(player_hint, now);
+        if let Some(score_trace) = score_trace {
+            timeline_record.record_decision(score_trace, brain);
+        }
         timeline_record.drop_records_before_window(now);
     }
 }

@@ -79,7 +79,7 @@ pub struct ClearBrain;
 
 /// Debug readout of a brain's last decision: one explanation per behavior, in
 /// definition order. Only brains carrying it pay for the explanations.
-#[derive(Component, Debug, Default)]
+#[derive(Component, Clone, Debug, Default)]
 pub struct ScoreTrace {
     pub behavior_explanations: Vec<BehaviorScoreExplanation>,
     pub decided_at: f32,

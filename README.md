@@ -484,6 +484,7 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
   character's brain, sets its health and mana, defeats it, and shows what its brain is doing.
 - **Timeline** opens with the inspector, along the bottom. Over the last 12 seconds of game time,
   it shows the motions the inspected character ran, each use that took effect, and each change in
-  its location hint about the player.
+  its location hint about the player. While the game is paused, pressing a lane shows the decision
+  made at that moment in the inspector's behavior list, until the game resumes.
 
 Dragging any character, the player included, moves it.

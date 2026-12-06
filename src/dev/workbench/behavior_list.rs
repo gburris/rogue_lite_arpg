@@ -8,6 +8,8 @@ use super::collapsible::{
 };
 use super::colors::{BLUE, ORANGE};
 use super::inspector::Inspector;
+use super::timeline::TimelineScrub;
+use super::timeline_record::TimelineRecord;
 use super::widgets::{
     Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
     set_text_if_changed,
@@ -88,6 +90,7 @@ pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(&Brain, Option<&ScoreTrace>), With<Inspector>>,
+    scrubbed_timelines: Query<(&TimelineRecord, &TimelineScrub)>,
     behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
     children: Query<&Children>,
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
@@ -96,23 +99,34 @@ pub(super) fn refresh_behavior_list(
     mut momentum_bonuses: Query<&mut Node, (With<MomentumBonus>, Without<BehaviorRowText>)>,
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
-    let (brain, score_trace) = *inspected_character;
+    let (brain, live_score_trace) = *inspected_character;
     let (behavior_list, rows) = *behavior_list;
     let behaviors = brain.definition().behaviors;
+    let scrubbed_decision = scrubbed_timelines
+        .iter()
+        .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub.time));
+    let score_trace = scrubbed_decision
+        .map(|decision| &decision.score_trace)
+        .or(live_score_trace);
     let explanation_of = |index: usize| {
         score_trace.and_then(|score_trace| score_trace.behavior_explanations.get(index))
     };
-    let is_running = |index: usize| {
-        brain
+    let is_running = |index: usize| match scrubbed_decision {
+        Some(decision) => decision
+            .running_behavior_names
+            .contains(&behaviors[index].name),
+        None => brain
             .running_behavior_starts()
-            .any(|(name, _)| name == behaviors[index].name)
+            .any(|(name, _)| name == behaviors[index].name),
     };
     let decision_age = match score_trace {
         Some(score_trace) if !score_trace.behavior_explanations.is_empty() => {
-            format!(
-                "{:.1} s ago",
-                virtual_time.elapsed_secs() - score_trace.decided_at
-            )
+            let age = virtual_time.elapsed_secs() - score_trace.decided_at;
+            if scrubbed_decision.is_some() {
+                format!("scrubbed · {age:.1} s ago")
+            } else {
+                format!("{age:.1} s ago")
+            }
         }
         Some(_) | None => "waiting".to_owned(),
     };

@@ -4,6 +4,7 @@ use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
+use super::flip_flop::DecisionGizmos;
 use super::layers::DebugLayer;
 use super::selection::Selection;
 use crate::prelude::*;
@@ -81,6 +82,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_gizmo_group::<HintGizmos>()
         .init_gizmo_group::<UntrackedHintGizmos>()
         .init_gizmo_group::<ActivityRingGizmos>()
+        .init_gizmo_group::<DecisionGizmos>()
         .init_gizmo_group::<SelectionGizmos>()
         .add_systems(Startup, style_gizmo_groups);
 }
@@ -94,6 +96,8 @@ fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);
     style_gizmo_group::<ActivityRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
     config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
+    style_gizmo_group::<DecisionGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    config_store.config_mut::<DecisionGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<CameraGizmos>(&mut config_store, GizmoLineStyle::Solid);
@@ -331,7 +335,7 @@ pub(super) fn draw_activity_rings(
     }
 }
 
-fn draw_ellipse_arc<G: GizmoConfigGroup>(
+pub(super) fn draw_ellipse_arc<G: GizmoConfigGroup>(
     gizmos: &mut Gizmos<G>,
     center: Vec2,
     half_size: Vec2,

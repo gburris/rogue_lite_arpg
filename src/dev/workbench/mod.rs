@@ -96,6 +96,7 @@ pub(super) fn plugin(app: &mut App) {
                 gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
                 gizmos::draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
+                flip_flop::draw_flip_flop_halos.run_if(layer_is_shown(DebugLayer::Decision)),
                 selection::draw_selected_character_ring,
                 hint_list::highlight_hovered_hint,
                 cooldown_wheel::tick_use_flashes,

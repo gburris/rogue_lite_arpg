@@ -254,15 +254,10 @@ pub(super) fn on_stop_action(
     }
 }
 
-/// Dev only: ends every use `holder` has under way at once, sustained or not. Does nothing if the
-/// holder is gone by the time the command runs.
+/// Dev only: ends every use `holder` has under way at once, sustained or not.
 #[cfg(feature = "dev")]
-pub fn despawn_action_uses(commands: &mut Commands, holder: Entity) {
-    commands
-        .entity(holder)
-        .queue_silenced(|mut holder: EntityWorldMut| {
-            holder.despawn_related::<ActionsInUse>();
-        });
+pub fn despawn_action_uses(holder: &mut EntityWorldMut) {
+    holder.despawn_related::<ActionsInUse>();
 }
 
 /// Ends each use whose holder is interrupted (see [`InterruptionState`]), locking out one

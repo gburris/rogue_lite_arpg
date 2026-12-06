@@ -24,8 +24,8 @@ const INSPECTOR_WIDTH: Val = Val::Px(300.0);
 /// Width of the name column in the inspector's slider and status rows.
 const ROW_NAME_WIDTH: Val = Val::Px(52.0);
 
-/// Lowest health the health slider sets. Health set to 0 skips defeat and leaves a character that
-/// can't die; the Defeat button defeats it instead.
+/// Lowest health the health slider sets, so dragging it can't defeat the character by accident;
+/// the Defeat button does that.
 const LOWEST_SLIDER_HEALTH: f32 = 1.0;
 
 /// Where the workbench docks the inspector, along its right edge.

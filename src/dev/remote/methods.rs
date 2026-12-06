@@ -215,14 +215,14 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
         .method(
             "game/set_player_health",
             "{hp, max_hp}",
-            "Sets the player's health.",
+            "Sets the player's health. `hp` of 0 or less defeats the player.",
             setup::set_player_health,
         )
         .method(
             "game/set_enemy_health",
             "{entity, hp}",
             "Sets an enemy's health, up to its maximum, such as to make it drink a potion or die \
-             to one hit.",
+             to one hit. `hp` of 0 or less defeats the enemy.",
             setup::set_enemy_health,
         )
         .method(

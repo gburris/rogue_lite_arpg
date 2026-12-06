@@ -30,8 +30,8 @@ pub(super) struct SpawnTool {
     kind: EnemyKind,
 }
 
-/// A press with the [`SpawnTool`] that began over the world, removed when the left button is
-/// released. Its timer counts down to the next enemy it places.
+/// A press with the [`SpawnTool`] that began over the world, removed once the left button is up.
+/// Its timer counts down to the next enemy it places.
 #[derive(Component, Clone, Debug, Deref, DerefMut)]
 pub(super) struct SpawnToolDrag(Timer);
 
@@ -72,16 +72,20 @@ pub(super) fn spawn_enemies_with_tool(
     let is_over_workbench = world_pointer.is_over_workbench();
     for (workbench, spawn_tool, drag) in &mut spawn_tools {
         let should_spawn = match drag {
-            Some(mut drag) => drag.tick(real_time.delta()).just_finished(),
+            Some(mut drag) if mouse_input.pressed(MouseButton::Left) => {
+                drag.tick(real_time.delta()).just_finished()
+            }
+            // Not `just_released`, which this system misses while the game is paused or loading.
+            Some(_) => {
+                commands.entity(workbench).remove::<SpawnToolDrag>();
+                false
+            }
             None if mouse_input.just_pressed(MouseButton::Left) && !is_over_workbench => {
                 commands.entity(workbench).insert(SpawnToolDrag::default());
                 true
             }
             None => false,
         };
-        if mouse_input.just_released(MouseButton::Left) {
-            commands.entity(workbench).remove::<SpawnToolDrag>();
-        }
         if !should_spawn || is_over_workbench {
             continue;
         }

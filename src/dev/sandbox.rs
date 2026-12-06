@@ -32,18 +32,27 @@ pub(super) fn despawn_character(commands: &mut Commands, character: Entity) {
     commands.entity(character).despawn();
 }
 
-/// Sets a character's health, clamped between 0 and its maximum, after replacing the maximum
-/// with `max_hp` when given.
+/// Sets a character's health, lowered to its maximum, after replacing the maximum with `max_hp`
+/// when given. Health of 0 or less defeats the character as [`defeat_character`] does, since a
+/// character set to 0 health without defeat could never die.
 pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, max_hp: Option<f32>) {
     commands
         .entity(character)
-        .entry::<Health>()
-        .and_modify(move |mut health| {
+        .queue_silenced(move |mut character: EntityWorldMut| {
+            let defeated = character.id();
+            let Some(mut health) = character.get_mut::<Health>() else {
+                return;
+            };
             if let Some(max_hp) = max_hp {
                 health.max_hp = max_hp;
             }
-            // Not `clamp`, which panics when the maximum is negative.
-            health.hp = hp.min(health.max_hp).max(0.0);
+            let hp = hp.min(health.max_hp);
+            if hp > 0.0 {
+                health.hp = hp;
+                return;
+            }
+            let defeat = defeat_damage(defeated, health.hp);
+            character.world_scope(|world| world.trigger(defeat));
         });
 }
 
@@ -69,12 +78,16 @@ pub(super) fn set_mana(
 /// Defeats a character the way a fight does, with damage equal to its health that ignores
 /// invulnerability.
 pub(super) fn defeat_character(commands: &mut Commands, character: Entity, health: &Health) {
-    commands.trigger(AttemptDamage {
+    commands.trigger(defeat_damage(character, health.hp));
+}
+
+fn defeat_damage(character: Entity, hp: f32) -> AttemptDamage {
+    AttemptDamage {
         entity: character,
         ignore_invulnerable: true,
-        damage: Damage::Single(health.hp),
+        damage: Damage::Single(hp),
         ..default()
-    });
+    }
 }
 
 /// Stops a character's brain from deciding, or lets it decide again; see [`FreezeBrain`].
@@ -92,10 +105,17 @@ pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
 }
 
 /// Ends every action a frozen character is using and empties its brain's slots; see
-/// [`ClearBrain`].
+/// [`ClearBrain`]. Does nothing unless the brain is frozen when the command runs.
 pub(super) fn clear_brain(commands: &mut Commands, character: Entity) {
-    commands.entity(character).try_insert(ClearBrain);
-    despawn_action_uses(commands, character);
+    commands
+        .entity(character)
+        .queue_silenced(|mut character: EntityWorldMut| {
+            if !character.contains::<FreezeBrain>() {
+                return;
+            }
+            character.insert(ClearBrain);
+            despawn_action_uses(&mut character);
+        });
 }
 
 /// Makes a character immune to all damage, or vulnerable again; see [`DevMode`].

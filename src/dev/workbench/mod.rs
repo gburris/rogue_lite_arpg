@@ -99,6 +99,7 @@ pub(super) fn plugin(app: &mut App) {
                     layers::match_layer_checkboxes_to_settings,
                     sandbox_panels::match_invincible_checkbox_to_player,
                     sandbox_panels::match_spawn_kind_buttons_to_tool,
+                    sandbox_panels::match_recipe_select_to_map,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     inspector::match_character_sliders_to_inspected_character,

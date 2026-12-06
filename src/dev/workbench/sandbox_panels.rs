@@ -7,8 +7,8 @@ use bevy::feathers::controls::{
 use bevy::feathers::display::caption;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
-use bevy::ui::Checked;
-use bevy::ui_widgets::{Activate, ValueChange};
+use bevy::ui::{Checked, Selected};
+use bevy::ui_widgets::{Activate, SetSelected, ValueChange};
 
 use super::Workbench;
 use super::collapsible::collapsible_panel;
@@ -51,6 +51,10 @@ pub(super) struct SpawnKindButton {
 /// The World panel's readout of the current map's seed.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct SeedReadout;
+
+/// The World panel's recipe picker.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct RecipeSelect;
 
 /// The Player panel's checkbox for the player's [`DevMode::invincible`].
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -112,6 +116,42 @@ pub(super) fn match_invincible_checkbox_to_player(
     }
 }
 
+/// Selects the current map's recipe in the [`RecipeSelect`] after the map changed some other way,
+/// such as through a portal.
+pub(super) fn match_recipe_select_to_map(
+    mut commands: Commands,
+    recipe_catalog: Res<RecipeCatalog>,
+    maps: Query<&MapBlueprint>,
+    recipe_selects: Query<Entity, With<RecipeSelect>>,
+    children: Query<&Children>,
+    option_rows: Query<(&OptionIndex, Has<Selected>)>,
+) {
+    let Ok(map) = maps.single() else {
+        return;
+    };
+    let Some(map_recipe_index) = recipe_catalog
+        .recipe_names()
+        .iter()
+        .position(|name| *name == map.recipe)
+    else {
+        return;
+    };
+    for recipe_select in &recipe_selects {
+        let map_recipe_row = children
+            .iter_descendants(recipe_select)
+            .find_map(|descendant| {
+                let (&OptionIndex(index), is_selected) = option_rows.get(descendant).ok()?;
+                (index == map_recipe_index).then_some((descendant, is_selected))
+            });
+        if let Some((row, false)) = map_recipe_row {
+            commands.trigger(SetSelected {
+                entity: recipe_select,
+                row,
+            });
+        }
+    }
+}
+
 /// Shows the current map's seed in the [`SeedReadout`].
 pub(super) fn refresh_seed_readout(
     maps: Query<&MapBlueprint>,
@@ -150,8 +190,7 @@ pub(super) fn player_panel() -> impl Scene {
 }
 
 /// The World panel: the map's seed, a recipe picker that loads the chosen recipe with a new seed,
-/// Rebuild and Reroll for the current recipe, and Defeat enemies. The picker starts on the recipe
-/// of the map the workbench opened on.
+/// Rebuild and Reroll for the current recipe, and Defeat enemies.
 pub(super) fn world_panel(recipe_names: &[String], map: Option<&MapBlueprint>) -> impl Scene {
     let current_recipe =
         map.and_then(|map| recipe_names.iter().position(|name| *name == map.recipe));
@@ -170,6 +209,7 @@ pub(super) fn world_panel(recipe_names: &[String], map: Option<&MapBlueprint>) -
             @FeathersSelect {
                 @options: {recipe_rows},
             }
+            RecipeSelect
             on(on_recipe_selected)
             --
             @segmented_buttons()
@@ -234,6 +274,7 @@ fn on_recipe_selected(
     value_change: On<ValueChange<Entity>>,
     option_indices: Query<&OptionIndex>,
     recipe_catalog: Res<RecipeCatalog>,
+    maps: Query<&MapBlueprint>,
     mut next_map: NextMap,
 ) -> Result {
     let &OptionIndex(index) = option_indices.get(value_change.value)?;
@@ -241,6 +282,10 @@ fn on_recipe_selected(
         .recipe_names()
         .get(index)
         .ok_or_else(|| format!("no recipe at option {index}"))?;
+    // Matching the picker to the map also reports a change, which must not load the map again.
+    if maps.iter().any(|map| map.recipe == *recipe) {
+        return Ok(());
+    }
     next_map.set(MapRequest::Named {
         recipe: recipe.clone(),
         seed: None,

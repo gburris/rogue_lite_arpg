@@ -4,10 +4,10 @@ use avian2d::prelude::PhysicsGizmos;
 use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
-use super::flip_flop::DecisionGizmos;
-use super::layers::DebugLayer;
-use super::motion_gizmos::{HomeGizmos, MotionGizmos};
-use super::reach_gizmos::ReachGizmos;
+use super::flip_flop::{self, DecisionGizmos};
+use super::layers::{DebugLayer, layer_is_shown};
+use super::motion_gizmos::{self, HomeGizmos, MotionGizmos};
+use super::reach_gizmos::{self, ReachGizmos};
 use super::selection::Selection;
 use crate::prelude::*;
 
@@ -89,7 +89,25 @@ pub(super) fn plugin(app: &mut App) {
         .init_gizmo_group::<HomeGizmos>()
         .init_gizmo_group::<ReachGizmos>()
         .init_gizmo_group::<SelectionGizmos>()
-        .add_systems(Startup, style_gizmo_groups);
+        .add_systems(Startup, style_gizmo_groups)
+        .add_systems(
+            Update,
+            (
+                draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
+                draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                (
+                    motion_gizmos::draw_motion_paths,
+                    motion_gizmos::draw_motion_arrows,
+                )
+                    .chain()
+                    .run_if(layer_is_shown(DebugLayer::Motion)),
+                reach_gizmos::draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
+                motion_gizmos::draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
+                draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
+                flip_flop::draw_flip_flop_halos.run_if(layer_is_shown(DebugLayer::Decision)),
+            )
+                .in_set(InGameSystems::HudOverlay),
+        );
 }
 
 /// Gives every gizmo group the workbench shows the shared line style, the activity rings their
@@ -167,7 +185,7 @@ pub(super) fn animate_untracked_hint_dashes(
 /// and red while blocked.
 ///
 /// [`Awareness`]: super::colors::Awareness
-pub(super) fn draw_sight(
+fn draw_sight(
     mut gizmos: Gizmos<SightGizmos>,
     characters: Query<(Entity, &Transform, &Vision, &VisionCone, &SightRay)>,
     subjects: Query<&Transform>,
@@ -232,7 +250,7 @@ fn cone_outline(
 /// solid ring. An untracked one is a ring of slowly turning dashes that drop away as it runs down,
 /// with dashed lines from its character's feet and to its subject's real feet. A hint kept tracked
 /// by a recent hit gets a jagged outer ring.
-pub(super) fn draw_hints(
+fn draw_hints(
     mut gizmos: Gizmos<HintGizmos>,
     mut untracked_hint_gizmos: Gizmos<UntrackedHintGizmos>,
     characters: Query<(Entity, &Transform), With<VisionCone>>,
@@ -313,7 +331,7 @@ fn draw_untracked_hint_ring(
 
 /// Draws a ring under each character with a brain in its motion's color: dashed while its
 /// behaviors are continuously scored, and solid while a committed behavior holds either slot.
-pub(super) fn draw_activity_rings(
+fn draw_activity_rings(
     mut gizmos: Gizmos<ActivityRingGizmos>,
     characters: Query<(Entity, &Transform, &Brain)>,
     selection: Selection,

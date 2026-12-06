@@ -130,7 +130,7 @@ impl TimelineRecord {
             || self
                 .decisions
                 .back()
-                .is_some_and(|decision| decision.score_trace.decided_at == score_trace.decided_at)
+                .is_some_and(|decision| score_trace.decided_at <= decision.score_trace.decided_at)
         {
             return;
         }
@@ -339,9 +339,16 @@ fn list_perception_changes(
     }
 }
 
+pub(super) fn plugin(app: &mut App) {
+    app.add_observer(on_action_took_effect)
+        .add_observer(on_motion_finished)
+        .add_observer(on_flip_flopped)
+        .add_systems(Update, record_timeline.in_set(InGameSystems::Measure));
+}
+
 /// Records the inspected character's motion, its hint about the player and its decisions in its
 /// [`TimelineRecord`].
-pub(super) fn record_timeline(
+fn record_timeline(
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(Entity, &Brain, Option<&ScoreTrace>), With<Inspector>>,
     players: Query<(), With<Player>>,
@@ -368,7 +375,7 @@ pub(super) fn record_timeline(
 }
 
 /// Records a finite motion of the inspected character that ended.
-pub(super) fn on_motion_finished(
+fn on_motion_finished(
     finished: On<MotionFinished>,
     virtual_time: Res<Time<Virtual>>,
     inspected_characters: Query<(), With<Inspector>>,
@@ -383,7 +390,7 @@ pub(super) fn on_motion_finished(
 }
 
 /// Records a flip-flop of the inspected character.
-pub(super) fn on_flip_flopped(
+fn on_flip_flopped(
     flip_flopped: On<FlipFlopped>,
     virtual_time: Res<Time<Virtual>>,
     inspected_characters: Query<(), With<Inspector>>,
@@ -398,7 +405,7 @@ pub(super) fn on_flip_flopped(
 }
 
 /// Records a use by the inspected character that took effect.
-pub(super) fn on_action_took_effect(
+fn on_action_took_effect(
     took_effect: On<ActionTookEffect>,
     virtual_time: Res<Time<Virtual>>,
     inspected_characters: Query<(), With<Inspector>>,

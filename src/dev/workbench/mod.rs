@@ -29,10 +29,7 @@ use bevy::feathers::theme::UiTheme;
 use bevy::prelude::*;
 use bevy::settings::SettingsPlugin;
 use bevy::time::common_conditions::on_real_timer;
-use bevy::transform::TransformSystems;
-use bevy::ui::UiSystems;
 
-use self::flip_flop::RecentMotionBehaviors;
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use self::sandbox_panels::SpawnTool;
 use self::selection::DraggedCharacter;
@@ -53,13 +50,12 @@ pub(super) fn plugin(app: &mut App) {
         PhysicsDebugPlugin,
         SettingsPlugin::new(SETTINGS_APP_NAME),
         gizmos::plugin,
+        flip_flop::plugin,
+        timeline_record::plugin,
+        tags::plugin,
     ))
     .insert_resource(UiTheme(create_dark_theme()))
-    .register_required_components::<Brain, RecentMotionBehaviors>()
     .add_observer(cooldown_wheel::on_action_took_effect)
-    .add_observer(timeline_record::on_action_took_effect)
-    .add_observer(timeline_record::on_motion_finished)
-    .add_observer(timeline_record::on_flip_flopped)
     .configure_sets(
         Update,
         PanelRefreshSystems
@@ -96,18 +92,6 @@ pub(super) fn plugin(app: &mut App) {
             (
                 toggle::match_cursor_to_workbench,
                 toggle::match_combat_controls_to_workbench,
-                gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
-                gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                (
-                    motion_gizmos::draw_motion_paths,
-                    motion_gizmos::draw_motion_arrows,
-                )
-                    .chain()
-                    .run_if(layer_is_shown(DebugLayer::Motion)),
-                reach_gizmos::draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
-                motion_gizmos::draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
-                gizmos::draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
-                flip_flop::draw_flip_flop_halos.run_if(layer_is_shown(DebugLayer::Decision)),
                 selection::draw_selected_character_ring,
                 hint_list::highlight_hovered_hint,
                 cooldown_wheel::tick_use_flashes,
@@ -155,20 +139,7 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(PanelRefreshSystems),
             )
                 .chain(),
-            (
-                flip_flop::detect_flip_flops,
-                timeline_record::record_timeline,
-            )
-                .in_set(InGameSystems::Measure),
         ),
-    )
-    // After the camera follows the player and before UI layout, so tags never trail the camera.
-    .add_systems(
-        PostUpdate,
-        tags::place_tags_above_enemies
-            .after(TransformSystems::Propagate)
-            .before(UiSystems::Layout)
-            .run_if(layer_is_shown(DebugLayer::Activity)),
     );
 }
 

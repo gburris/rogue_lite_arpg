@@ -79,10 +79,15 @@ impl RecentMotionBehaviors {
     }
 }
 
+pub(super) fn plugin(app: &mut App) {
+    app.register_required_components::<Brain, RecentMotionBehaviors>()
+        .add_systems(Update, detect_flip_flops.in_set(InGameSystems::Measure));
+}
+
 /// Records each character's motion behavior when its brain changes, and triggers [`FlipFlopped`]
 /// when the brain swaps one out and back in. An empty slot or a committed behavior among them
 /// doesn't count, since those end when the game finishes a motion or use, not by a decision.
-pub(super) fn detect_flip_flops(
+fn detect_flip_flops(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
     mut characters: Query<(Entity, &Brain, &mut RecentMotionBehaviors), Changed<Brain>>,

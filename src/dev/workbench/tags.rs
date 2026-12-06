@@ -6,9 +6,12 @@ use bevy::feathers::palette;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
+use bevy::transform::TransformSystems;
+use bevy::ui::UiSystems;
 
 use super::colors::{BLUE, awareness_dot};
 use super::cooldown_wheel::CooldownWheelRow;
+use super::layers::{DebugLayer, layer_is_shown};
 use super::selection::Selection;
 use super::widgets::{CORNER_RADIUS, TextTone, mono_font, mono_text, set_text_if_changed};
 use crate::prelude::*;
@@ -120,9 +123,20 @@ pub(super) fn refresh_enemy_tags(
     }
 }
 
+pub(super) fn plugin(app: &mut App) {
+    // After the camera follows the player and before UI layout, so tags never trail the camera.
+    app.add_systems(
+        PostUpdate,
+        place_tags_above_enemies
+            .after(TransformSystems::Propagate)
+            .before(UiSystems::Layout)
+            .run_if(layer_is_shown(DebugLayer::Activity)),
+    );
+}
+
 /// Moves each tag to just above its enemy on screen, after the camera has moved this frame, and
 /// keeps it inside the window.
-pub(super) fn place_tags_above_enemies(
+fn place_tags_above_enemies(
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     enemies: Query<&GlobalTransform, With<Enemy>>,
     mut tags: Query<(

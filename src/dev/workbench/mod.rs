@@ -50,6 +50,7 @@ pub(super) fn plugin(app: &mut App) {
     ))
     .insert_resource(UiTheme(create_dark_theme()))
     .add_observer(cooldown_wheel::on_action_took_effect)
+    .add_observer(timeline::on_action_took_effect)
     .configure_sets(
         Update,
         PanelRefreshSystems

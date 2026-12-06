@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
 use super::flip_flop::DecisionGizmos;
 use super::layers::DebugLayer;
+use super::motion_gizmos::HomeGizmos;
 use super::selection::Selection;
 use crate::prelude::*;
 
@@ -32,7 +33,7 @@ const UNTRACKED_HINT_DASH_PERIODS_PER_SECOND: f32 = 1.0;
 /// Segments in a vision cone's arc. Even, so the outline can start and end at the arc's middle.
 const CONE_ARC_SEGMENTS: usize = 32;
 
-const CIRCLE_RESOLUTION: u32 = 64;
+pub(super) const CIRCLE_RESOLUTION: u32 = 64;
 
 /// Half the width and height of the ring at a hint, flattened to lie on the ground.
 const HINT_RING_HALF_SIZE: Vec2 = Vec2::new(12.0, 5.0);
@@ -83,6 +84,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_gizmo_group::<UntrackedHintGizmos>()
         .init_gizmo_group::<ActivityRingGizmos>()
         .init_gizmo_group::<DecisionGizmos>()
+        .init_gizmo_group::<HomeGizmos>()
         .init_gizmo_group::<SelectionGizmos>()
         .add_systems(Startup, style_gizmo_groups);
 }
@@ -97,6 +99,7 @@ fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
     style_gizmo_group::<ActivityRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
     config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<DecisionGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    style_gizmo_group::<HomeGizmos>(&mut config_store, GizmoLineStyle::Solid);
     config_store.config_mut::<DecisionGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);

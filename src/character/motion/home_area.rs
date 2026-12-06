@@ -34,8 +34,13 @@ impl HomeArea {
         }
     }
 
-    pub(in crate::character) fn radius(self) -> f32 {
+    pub fn radius(self) -> f32 {
         self.radius
+    }
+
+    #[cfg(feature = "dev")]
+    pub fn arrival_radius(self) -> f32 {
+        self.arrival_radius
     }
 
     /// Whether `distance` from the center is within the arrival radius.

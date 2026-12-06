@@ -83,12 +83,14 @@ pub(super) fn select_and_drag_character_on_press(
     };
     let pressed_character = characters
         .iter()
-        .map(|(character, transform, has_brain)| (character, transform.translation.xy(), has_brain))
-        .filter(|&(_, position, _)| position.distance(press_position) <= SELECT_RADIUS)
-        .min_by_key(|&(_, position, has_brain)| {
-            (!has_brain, FloatOrd(position.distance(press_position)))
-        });
-    let Some((character, position, has_brain)) = pressed_character else {
+        .map(|(character, transform, has_brain)| {
+            let position = transform.translation.xy();
+            let distance = position.distance(press_position);
+            (character, position, distance, has_brain)
+        })
+        .filter(|&(_, _, distance, _)| distance <= SELECT_RADIUS)
+        .min_by_key(|&(_, _, distance, has_brain)| (!has_brain, FloatOrd(distance)));
+    let Some((character, position, _, has_brain)) = pressed_character else {
         deselect_characters(&mut commands, &selected_characters);
         return;
     };

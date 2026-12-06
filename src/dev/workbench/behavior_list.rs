@@ -313,24 +313,24 @@ fn momentum_bonus() -> impl Scene {
 
 /// The text a part of a behavior row shows, and its color.
 fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> (String, Color) {
-    let skipped = summary
-        .explanation
-        .and_then(|explanation| explanation.skipped);
     match row_text {
         BehaviorRowText::Name => {
             let tone = if summary.is_running {
                 TextTone::Bright
-            } else if skipped.is_some() {
+            } else if summary.is_skipped() {
                 TextTone::Dim
             } else {
                 TextTone::Main
             };
             (summary.name.to_owned(), tone.color())
         }
-        BehaviorRowText::Score => match (summary.explanation, skipped) {
-            (_, Some(reason)) => (reason.short_label().to_owned(), ORANGE.bright),
-            (None, None) => ("-".to_owned(), TextTone::Main.color()),
-            (Some(_), None) => (format_trace_value(summary.score()), TextTone::Main.color()),
+        BehaviorRowText::Score => match summary.explanation {
+            Some(BehaviorScoreExplanation {
+                skipped: Some(reason),
+                ..
+            }) => (reason.short_label().to_owned(), ORANGE.bright),
+            Some(_) => (format_trace_value(summary.score()), TextTone::Main.color()),
+            None => ("-".to_owned(), TextTone::Main.color()),
         },
         BehaviorRowText::Note if summary.is_expanded => (String::new(), TextTone::Dim.color()),
         BehaviorRowText::Note => (

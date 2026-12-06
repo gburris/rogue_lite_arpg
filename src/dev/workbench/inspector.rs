@@ -13,7 +13,7 @@ use super::colors::{ORANGE, awareness_dot};
 use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
 use super::widgets::{
-    Readout, dim_label, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout,
+    Readout, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout, row_name,
     set_text_if_changed, text_button,
 };
 use crate::dev::sandbox::{defeat_character, set_health, set_mana};
@@ -406,10 +406,7 @@ fn character_slider(character_slider: CharacterSlider) -> impl Scene {
             column_gap: px(4),
         }
         Children [
-            @dim_label(character_slider.name(), size::SMALL_FONT)
-            Node {
-                min_width: ROW_NAME_WIDTH,
-            }
+            @row_name(character_slider.name(), size::SMALL_FONT, ROW_NAME_WIDTH)
             --
             @FeathersSlider
             ~{character_slider}

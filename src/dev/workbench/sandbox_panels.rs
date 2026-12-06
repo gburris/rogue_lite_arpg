@@ -121,7 +121,7 @@ pub(super) fn match_invincible_checkbox_to_player(
 }
 
 /// Selects the current map's recipe in the [`RecipeSelect`] when it shows another, as it does
-/// after a portal changes the map.
+/// when the workbench opens and after a portal changes the map.
 pub(super) fn match_recipe_select_to_map(
     mut commands: Commands,
     recipe_catalog: Res<RecipeCatalog>,
@@ -195,10 +195,8 @@ pub(super) fn player_panel() -> impl Scene {
 
 /// The World panel: the map's seed, a recipe picker that loads the chosen recipe with a new seed,
 /// Rebuild and Reroll for the current recipe, and Defeat enemies.
-pub(super) fn world_panel(recipe_names: &[String], map: Option<&MapBlueprint>) -> impl Scene {
-    let current_recipe =
-        map.and_then(|map| recipe_names.iter().position(|name| *name == map.recipe));
-    let recipe_rows = list_rows_from_strings(recipe_names, current_recipe);
+pub(super) fn world_panel(recipe_names: &[String]) -> impl Scene {
+    let recipe_rows = list_rows_from_strings(recipe_names, None);
     bsn! {
         @collapsible_panel("World", bsn_list! {
             // The seed goes under its name, since a full-length seed beside it overflows the

@@ -18,7 +18,6 @@ pub(super) fn toggle_workbench(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     diagnostics_store: Res<DiagnosticsStore>,
     recipe_catalog: Res<RecipeCatalog>,
-    maps: Query<&MapBlueprint>,
     workbenches: Query<Entity, With<Workbench>>,
 ) {
     if !keyboard_input.just_pressed(KeyCode::Backquote) {
@@ -27,7 +26,7 @@ pub(super) fn toggle_workbench(
     if workbenches.is_empty() {
         commands.spawn_scene(workbench(
             collect_top_bar_diagnostic_paths(&diagnostics_store),
-            world_panel(recipe_catalog.recipe_names(), maps.single().ok()),
+            world_panel(recipe_catalog.recipe_names()),
         ));
     } else {
         for workbench in &workbenches {

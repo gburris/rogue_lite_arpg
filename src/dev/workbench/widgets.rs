@@ -160,10 +160,7 @@ pub(super) fn readout(name: impl Into<String>, font_size: FontSize, name_width: 
             column_gap: px(4),
         }
         Children [
-            @dim_label(name, font_size)
-            Node {
-                min_width: name_width,
-            }
+            @row_name(name, font_size, name_width)
             --
             ReadoutValue
             @mono_text(font_size)
@@ -244,6 +241,16 @@ pub(super) fn dim_label(text: impl Into<String>, font_size: FontSize) -> impl Sc
         @label_dim(text)
         TextFont {
             font_size: font_size,
+        }
+    }
+}
+
+/// A row's dimmed name, at least `width` wide so the values after it line up.
+pub(super) fn row_name(name: impl Into<String>, font_size: FontSize, width: Val) -> impl Scene {
+    bsn! {
+        @dim_label(name, font_size)
+        Node {
+            min_width: width,
         }
     }
 }

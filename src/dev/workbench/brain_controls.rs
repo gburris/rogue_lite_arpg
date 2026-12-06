@@ -72,12 +72,12 @@ pub(super) fn brain_controls() -> impl Scene {
                 @text_button("Step", RoundedCorners::None)
                 FrozenBrainButton
                 InteractionDisabled
-                on(on_brain_step_pressed)
+                on(on_frozen_brain_button_pressed(step_brain))
                 --
                 @text_button("Clear", RoundedCorners::Right)
                 FrozenBrainButton
                 InteractionDisabled
-                on(on_brain_clear_pressed)
+                on(on_frozen_brain_button_pressed(clear_brain))
             ]
             --
             @flex_spacer()
@@ -98,22 +98,12 @@ fn on_brain_freeze_pressed(
     }
 }
 
-fn on_brain_step_pressed(
-    _: On<Activate>,
-    mut commands: Commands,
-    inspected_characters: Query<Entity, With<Inspector>>,
-) {
-    for character in &inspected_characters {
-        step_brain(&mut commands, character);
-    }
-}
-
-fn on_brain_clear_pressed(
-    _: On<Activate>,
-    mut commands: Commands,
-    inspected_characters: Query<Entity, With<Inspector>>,
-) {
-    for character in &inspected_characters {
-        clear_brain(&mut commands, character);
+fn on_frozen_brain_button_pressed(
+    control_brain: fn(&mut Commands, Entity),
+) -> impl Fn(On<Activate>, Commands, Query<Entity, With<Inspector>>) + Clone {
+    move |_, mut commands, inspected_characters| {
+        for character in &inspected_characters {
+            control_brain(&mut commands, character);
+        }
     }
 }

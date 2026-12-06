@@ -29,7 +29,7 @@ pub(super) fn spawn_enemies(
 
 /// Removes a character at once, skipping the defeat that damage runs.
 pub(super) fn despawn_character(commands: &mut Commands, character: Entity) {
-    commands.entity(character).despawn();
+    commands.entity(character).try_despawn();
 }
 
 /// Sets a character's health, lowered to its maximum, after replacing the maximum with `max_hp`
@@ -66,8 +66,10 @@ pub(super) fn set_mana(
 ) {
     commands
         .entity(character)
-        .entry::<Mana>()
-        .and_modify(move |mut character_mana| {
+        .queue_silenced(move |mut character: EntityWorldMut| {
+            let Some(mut character_mana) = character.get_mut::<Mana>() else {
+                return;
+            };
             if let Some(max_mana) = max_mana {
                 character_mana.max = max_mana;
             }

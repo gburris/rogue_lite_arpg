@@ -11,6 +11,7 @@ use bevy::feathers::{palette, tokens};
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::FontSourceTemplate;
+use bevy::ui_widgets::MenuButton;
 
 /// Corner radius of every workbench frame, matching the feathers controls inside them.
 pub(super) const CORNER_RADIUS: f32 = 4.0;
@@ -117,6 +118,16 @@ pub(super) fn key_hint_button(
     }
 }
 
+/// A checkbox that spans its row, with only its name. Clicking anywhere on the row toggles it.
+pub(super) fn text_checkbox(name: &'static str) -> impl Scene {
+    bsn! {
+        @FeathersCheckbox {
+            @caption: bsn! { @caption(name) },
+        }
+        on(on_workbench_control_clicked)
+    }
+}
+
 /// A checkbox that spans its row, with its name on the left and its key, dimmed, on the right.
 /// Clicking anywhere on the row toggles it.
 pub(super) fn key_hint_checkbox(name: &'static str, key: impl Into<String>) -> impl Scene {
@@ -149,10 +160,7 @@ pub(super) fn readout(name: impl Into<String>, font_size: FontSize, name_width: 
             column_gap: px(4),
         }
         Children [
-            @dim_label(name, font_size)
-            Node {
-                min_width: name_width,
-            }
+            @row_name(name, font_size, name_width)
             --
             ReadoutValue
             @mono_text(font_size)
@@ -237,6 +245,16 @@ pub(super) fn dim_label(text: impl Into<String>, font_size: FontSize) -> impl Sc
     }
 }
 
+/// A row's dimmed name, at least `width` wide so the values after it line up.
+pub(super) fn row_name(name: impl Into<String>, font_size: FontSize, width: Val) -> impl Scene {
+    bsn! {
+        @dim_label(name, font_size)
+        Node {
+            min_width: width,
+        }
+    }
+}
+
 /// Empty text in the regular font and the [`TextTone::Main`] color, filled in by a system.
 pub(super) fn plain_text(font_size: FontSize) -> impl Scene {
     bsn! {
@@ -269,6 +287,25 @@ pub(super) fn set_shown_if_changed(node: &mut Mut<Node>, is_shown: bool) {
     }
 }
 
+/// Inserts `marker` on `entity` when `should_have` is true and removes it otherwise. `has_marker`
+/// says whether `entity` has it now, so nothing is queued when it already matches.
+pub(super) fn set_marker_if_changed<M: Component>(
+    commands: &mut Commands,
+    entity: Entity,
+    marker: M,
+    has_marker: bool,
+    should_have: bool,
+) {
+    if has_marker == should_have {
+        return;
+    }
+    if should_have {
+        commands.entity(entity).try_insert(marker);
+    } else {
+        commands.entity(entity).try_remove::<M>();
+    }
+}
+
 /// The name of `key` as a key hint shows it: `1` for `Digit1`, `A` for `KeyA`.
 pub(super) fn key_name(key: KeyCode) -> String {
     let debug_name = format!("{key:?}");
@@ -286,6 +323,20 @@ pub(super) fn on_workbench_control_clicked(
     mut input_focus: ResMut<InputFocus>,
 ) {
     input_focus.clear();
+}
+
+/// Clears the focus a menu button gets back when its menu closes, so Space reaches the game
+/// instead of opening the menu again. An open menu keeps the focus on its items.
+pub(super) fn clear_focus_from_menu_buttons(
+    mut input_focus: ResMut<InputFocus>,
+    menu_buttons: Query<(), With<MenuButton>>,
+) {
+    if input_focus
+        .get()
+        .is_some_and(|focused| menu_buttons.contains(focused))
+    {
+        input_focus.clear();
+    }
 }
 
 pub(super) fn refresh_readout_texts(

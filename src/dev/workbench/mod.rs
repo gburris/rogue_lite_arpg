@@ -1,4 +1,5 @@
 mod behavior_list;
+mod brain_controls;
 mod collapsible;
 mod colors;
 mod cooldown_wheel;
@@ -6,6 +7,7 @@ mod gizmos;
 mod hint_list;
 mod inspector;
 mod layers;
+mod sandbox_panels;
 mod selection;
 mod tags;
 mod toggle;
@@ -24,10 +26,9 @@ use bevy::time::common_conditions::on_real_timer;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
-use self::gizmos::{
-    ActivityRingGizmos, HintGizmos, SelectionGizmos, SightGizmos, UntrackedHintGizmos,
-};
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
+use self::sandbox_panels::SpawnTool;
+use self::selection::DraggedCharacter;
 use self::widgets::PanelRefreshSystems;
 use crate::prelude::*;
 
@@ -44,14 +45,9 @@ pub(super) fn plugin(app: &mut App) {
         FeathersPlugins,
         PhysicsDebugPlugin,
         SettingsPlugin::new(SETTINGS_APP_NAME),
+        gizmos::plugin,
     ))
     .insert_resource(UiTheme(create_dark_theme()))
-    .init_gizmo_group::<SightGizmos>()
-    .init_gizmo_group::<HintGizmos>()
-    .init_gizmo_group::<UntrackedHintGizmos>()
-    .init_gizmo_group::<ActivityRingGizmos>()
-    .init_gizmo_group::<SelectionGizmos>()
-    .add_systems(Startup, gizmos::style_gizmo_groups)
     .add_observer(cooldown_wheel::on_action_took_effect)
     .configure_sets(
         Update,
@@ -72,7 +68,18 @@ pub(super) fn plugin(app: &mut App) {
                     gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
                 )
                     .chain(),
-                selection::select_character_on_click.run_if(any_with_component::<Workbench>),
+                (
+                    selection::select_and_drag_character_on_press
+                        .run_if(any_with_component::<Workbench>)
+                        .run_if(not(any_with_component::<SpawnTool>)),
+                    selection::drag_characters_with_pointer
+                        .run_if(any_with_component::<DraggedCharacter>),
+                    selection::despawn_selected_character_on_delete
+                        .run_if(any_with_component::<Workbench>),
+                )
+                    .chain(),
+                sandbox_panels::spawn_enemies_with_tool.run_if(any_with_component::<SpawnTool>),
+                widgets::clear_focus_from_menu_buttons,
             )
                 .in_set(InGameSystems::PlayerInput),
             (
@@ -90,8 +97,12 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_pause_buttons,
                     layers::match_layer_checkboxes_to_settings,
+                    sandbox_panels::match_invincible_checkbox_to_player,
+                    sandbox_panels::match_spawn_kind_buttons_to_tool,
+                    sandbox_panels::match_recipe_select_to_map,
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
+                    inspector::match_character_sliders_to_inspected_character,
                     (
                         tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),
                         tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Activity))),
@@ -102,8 +113,10 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     top_bar::refresh_top_bar_readouts,
                     inspector::refresh_inspector_status,
+                    brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
                     hint_list::refresh_hint_list,
+                    sandbox_panels::refresh_seed_readout,
                     (
                         tags::refresh_enemy_tags,
                         cooldown_wheel::refresh_cooldown_wheels,

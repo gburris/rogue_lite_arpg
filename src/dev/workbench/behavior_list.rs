@@ -16,14 +16,17 @@ use crate::prelude::*;
 
 const SCORE_BAR_WIDTH: Val = Val::Px(64.0);
 
-/// Room for a score such as "0.42", so the bars line up.
-const SCORE_VALUE_WIDTH: Val = Val::Px(34.0);
+/// Room for a score such as "0.42" or a skip reason's short label, so the bars line up.
+const SCORE_VALUE_WIDTH: Val = Val::Px(44.0);
 
 /// Indent of a behavior row's note and considerations, past its chevron.
 const ROW_DETAIL_INDENT: Val = Val::Px(18.0);
 
 /// Alpha of the highlight behind a running behavior's row.
 const RUNNING_ROW_ALPHA: f32 = 0.18;
+
+/// Alpha of the score bar of a behavior that sat out the decision.
+const SKIPPED_BAR_ALPHA: f32 = 0.35;
 
 /// Characters of a consideration's name before its score, so the scores line up.
 const CONSIDERATION_NAME_COLUMNS: usize = 20;
@@ -66,14 +69,21 @@ struct BehaviorRowSummary<'a> {
 }
 
 impl BehaviorRowSummary<'_> {
-    /// The behavior's last score, or `None` while unscored or skipped.
+    /// The behavior's last score, or `None` while unscored.
     fn score(self) -> Option<f32> {
         self.explanation.and_then(|explanation| explanation.score)
+    }
+
+    fn is_skipped(self) -> bool {
+        self.explanation
+            .is_some_and(|explanation| explanation.skipped.is_some())
     }
 }
 
 /// Refreshes the behavior list from the inspected character's last decision, sorting the rows by
-/// score with the skipped ones last. The decision's highest score fills a whole score bar.
+/// score with the unscored ones last. A behavior that sat out is sorted by its score too, so the
+/// rows don't reorder each time a committed behavior starts or ends. The decision's highest score
+/// fills a whole score bar.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
@@ -114,13 +124,8 @@ pub(super) fn refresh_behavior_list(
         .iter()
         .filter_map(|row| {
             let (behavior_row, ..) = behavior_rows.get(row).ok()?;
-            let rank = match explanation_of(behavior_row.index) {
-                Some(explanation) if explanation.skipped.is_none() => {
-                    explanation.score.unwrap_or(0.0)
-                }
-                Some(_) => -1.0,
-                None => -2.0,
-            };
+            let rank = explanation_of(behavior_row.index)
+                .map_or(-2.0, |explanation| explanation.score.unwrap_or(-1.0));
             Some((row, rank))
         })
         .collect();
@@ -152,6 +157,8 @@ pub(super) fn refresh_behavior_list(
             if let Ok(mut score_meter) = score_meters.get_mut(row_part) {
                 let color = if summary.is_running {
                     BLUE.bright
+                } else if summary.is_skipped() {
+                    TextTone::Dim.color().with_alpha(SKIPPED_BAR_ALPHA)
                 } else {
                     TextTone::Dim.color()
                 };
@@ -306,40 +313,33 @@ fn momentum_bonus() -> impl Scene {
 
 /// The text a part of a behavior row shows, and its color.
 fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> (String, Color) {
-    let skipped = summary
-        .explanation
-        .and_then(|explanation| explanation.skipped);
     match row_text {
         BehaviorRowText::Name => {
             let tone = if summary.is_running {
                 TextTone::Bright
-            } else if skipped.is_some() {
+            } else if summary.is_skipped() {
                 TextTone::Dim
             } else {
                 TextTone::Main
             };
             (summary.name.to_owned(), tone.color())
         }
-        BehaviorRowText::Score => {
-            let value = match (summary.explanation, skipped) {
-                (None, _) | (_, Some(_)) => "-".to_owned(),
-                (Some(_), None) => format_trace_value(summary.score()),
-            };
-            (value, TextTone::Main.color())
-        }
-        BehaviorRowText::Note => match skipped {
-            Some(reason) => (reason.label().to_owned(), ORANGE.bright),
-            None if summary.is_running || summary.is_expanded => {
-                (String::new(), TextTone::Dim.color())
-            }
-            None => (
-                summary
-                    .explanation
-                    .map(describe_weakest_consideration)
-                    .unwrap_or_default(),
-                TextTone::Dim.color(),
-            ),
+        BehaviorRowText::Score => match summary.explanation {
+            Some(BehaviorScoreExplanation {
+                skipped: Some(reason),
+                ..
+            }) => (reason.short_label().to_owned(), ORANGE.bright),
+            Some(_) => (format_trace_value(summary.score()), TextTone::Main.color()),
+            None => ("-".to_owned(), TextTone::Main.color()),
         },
+        BehaviorRowText::Note if summary.is_expanded => (String::new(), TextTone::Dim.color()),
+        BehaviorRowText::Note => (
+            summary
+                .explanation
+                .map(describe_weakest_consideration)
+                .unwrap_or_default(),
+            TextTone::Dim.color(),
+        ),
         BehaviorRowText::Considerations => (
             summary
                 .explanation
@@ -350,10 +350,17 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
     }
 }
 
-/// The weakest consideration of a scored behavior, which caps its score.
+/// The weakest consideration of a behavior, which caps its score: one missing its input, or else
+/// the lowest scoring.
 fn describe_weakest_consideration(explanation: &BehaviorScoreExplanation) -> String {
-    explanation
-        .considerations
+    let considerations = &explanation.considerations;
+    if let Some(missing) = considerations
+        .iter()
+        .find(|consideration| consideration.score.is_none())
+    {
+        return format!("missing: {}", missing.name);
+    }
+    considerations
         .iter()
         .filter_map(|consideration| Some((consideration.name, consideration.score?)))
         .min_by(|(_, score), (_, other_score)| score.total_cmp(other_score))
@@ -361,9 +368,13 @@ fn describe_weakest_consideration(explanation: &BehaviorScoreExplanation) -> Str
         .unwrap_or_default()
 }
 
-/// One line per consideration: its name, its score and the raw input it scored.
+/// Why the behavior sat out, if it did, then one line per consideration: its name, its score and
+/// the raw input it scored.
 fn describe_considerations(explanation: &BehaviorScoreExplanation) -> String {
     let mut text = String::new();
+    if let Some(reason) = explanation.skipped {
+        let _ = writeln!(text, "sat out: {}", reason.label());
+    }
     if explanation.considerations.is_empty() {
         text.push_str("No considerations: a constant score.");
     }

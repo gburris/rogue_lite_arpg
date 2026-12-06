@@ -24,11 +24,8 @@ pub(super) fn plugin(app: &mut App) {
             rebuild_current_map.run_if(resource_exists::<RebuildCurrentMap>),
         )
             .chain()
-            .after(dev_map_keys)
             .in_set(InGameSystems::PlayerInput),
     );
-    #[cfg(feature = "dev")]
-    app.add_systems(Update, dev_map_keys.in_set(InGameSystems::PlayerInput));
 }
 
 /// System parameters for requesting the next map.
@@ -128,35 +125,9 @@ fn rebuild_current_map(
     mut next_map: NextMap,
 ) {
     commands.remove_resource::<RebuildCurrentMap>();
-    let request = MapRequest::Named {
-        recipe: blueprint.recipe.clone(),
-        seed: Some(blueprint.seed),
-    };
-    if let Err(error) = next_map.set(request) {
+    if let Err(error) = next_map.set(blueprint.rebuild_request()) {
         error!("Keeping the current map after reload: {error}");
     }
-}
-
-/// Arena that F1 opens in dev builds.
-#[cfg(feature = "dev")]
-const AI_TEST_ARENA: &str = "AiTestArena";
-
-/// Dev only: F1 opens the AI test arena; F6 steps through every recipe in file order.
-/// Both use a fresh seed.
-#[cfg(feature = "dev")]
-fn dev_map_keys(
-    keyboard_input: Res<ButtonInput<KeyCode>>,
-    blueprint: Single<&MapBlueprint>,
-    mut next_map: NextMap,
-) -> Result {
-    let recipe = if keyboard_input.just_pressed(KeyCode::F1) {
-        AI_TEST_ARENA.to_owned()
-    } else if keyboard_input.just_pressed(KeyCode::F6) {
-        next_map.catalog.recipe_after(&blueprint.recipe).to_owned()
-    } else {
-        return Ok(());
-    };
-    next_map.set(MapRequest::Named { recipe, seed: None })
 }
 
 /// Shorthand for fallible map generation results.

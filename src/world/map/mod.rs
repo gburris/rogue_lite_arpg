@@ -31,8 +31,8 @@
 //! - `validate()` (single `PlayerStart`, at least one `Exit`, solid border, spawnable disjoint
 //!   placements) runs at generation time; startup additionally rebuilds seeds 0..=8 per recipe as a
 //!   smoke test.
-//! - Dev builds: editing `map_recipes.ron` rebuilds the current map in place; F1 opens the
-//!   `AiTestArena` arena; F6 cycles through every recipe in file order.
+//! - Dev builds: editing `map_recipes.ron` rebuilds the current map in place; the workbench's World
+//!   panel loads any recipe, and rebuilds or rerolls the current one.
 
 mod blueprint;
 mod build;
@@ -46,11 +46,13 @@ mod tiles;
 
 use ::bevy::prelude::*;
 
-#[cfg(feature = "dev_native")]
+#[cfg(feature = "dev")]
 pub use self::blueprint::MapBlueprint;
 pub use self::build::{MapRequest, NextMap};
 #[cfg(feature = "dev_tools")]
 pub use self::recipe::MapRecipe;
+#[cfg(feature = "dev")]
+pub use self::recipe_catalog::RecipeCatalog;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
 
 pub(super) fn plugin(app: &mut App) {

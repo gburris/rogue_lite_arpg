@@ -1,5 +1,6 @@
 use std::fmt::Debug;
 
+use bevy::ecs::query::QueryFilter;
 use bevy::prelude::*;
 use bevy::remote::builtin_methods::parse;
 use bevy::remote::{BrpError, BrpResult, RemotePlugin, error_codes};
@@ -142,9 +143,9 @@ fn add_observation_methods(methods: GameMethods) -> GameMethods {
             "game/explain",
             "{entity?}",
             "How each of a brain's behaviors scored at its last decision, with every \
-             consideration's input and score, or why the behavior sat out. Without `entity`, \
-             returns a list with every brain. The first call on a brain starts tracing it and \
-             returns no behaviors; it stays traced until it despawns.",
+             consideration's input and score, and why the behavior sat out if it did. Without \
+             `entity`, returns a list with every brain. The first call on a brain starts tracing \
+             it and returns no behaviors; it stays traced until it despawns.",
             explain::explain_brains,
         )
         .method(
@@ -191,10 +192,11 @@ fn add_input_methods(methods: GameMethods) -> GameMethods {
 fn add_setup_methods(methods: GameMethods) -> GameMethods {
     methods
         .method(
-            "game/teleport_player",
-            "{position}",
-            "Moves the player to a world position.",
-            setup::teleport_player,
+            "game/teleport",
+            "{entity, position}",
+            "Moves a character, the player included, to a world position. `entity` comes from \
+             game/snapshot.",
+            setup::teleport,
         )
         .method(
             "game/spawn_enemies",
@@ -213,14 +215,14 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
         .method(
             "game/set_player_health",
             "{hp, max_hp}",
-            "Sets the player's health.",
+            "Sets the player's health. `hp` of 0 or less defeats the player.",
             setup::set_player_health,
         )
         .method(
             "game/set_enemy_health",
             "{entity, hp}",
             "Sets an enemy's health, up to its maximum, such as to make it drink a potion or die \
-             to one hit.",
+             to one hit. `hp` of 0 or less defeats the enemy.",
             setup::set_enemy_health,
         )
         .method(
@@ -234,6 +236,29 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
             "{invincible}",
             "Makes the player immune to damage, or vulnerable again.",
             setup::set_invincible,
+        )
+        .method(
+            "game/freeze_brain",
+            "{entity, frozen}",
+            "Stops a character's brain from deciding, or lets it decide again. What its slots hold \
+             keeps running, and a committed behavior still ends when what it ran finishes. \
+             `entity` comes from game/snapshot.",
+            setup::freeze_brain,
+        )
+        .method(
+            "game/step_brain",
+            "{entity}",
+            "Makes a brain frozen by game/freeze_brain decide once, on the next frame the game \
+             isn't paused. `entity` comes from game/snapshot.",
+            setup::step_brain,
+        )
+        .method(
+            "game/clear_brain",
+            "{entity}",
+            "Empties the slots of a brain frozen by game/freeze_brain. Every action its \
+             character is using ends at once, and its motion stops on the next frame the game \
+             isn't paused. `entity` comes from game/snapshot.",
+            setup::clear_brain,
         )
         .method(
             "game/give_item",
@@ -290,6 +315,20 @@ pub(super) fn invalid_params(message: impl Into<String>) -> BrpError {
 /// Reads an entity written by [`entity_id`].
 pub(super) fn parse_entity(id: u64) -> BrpResult<Entity> {
     Entity::try_from_bits(id).ok_or_else(|| invalid_params(format!("{id} is not an entity")))
+}
+
+/// Reads an entity written by [`entity_id`], failing with `entity {id} {mismatch}` unless
+/// `matching` contains it.
+pub(super) fn parse_matching_entity<F: QueryFilter>(
+    id: u64,
+    matching: &Query<(), F>,
+    mismatch: &str,
+) -> BrpResult<Entity> {
+    let entity = parse_entity(id)?;
+    if !matching.contains(entity) {
+        return Err(invalid_params(format!("entity {id} {mismatch}")));
+    }
+    Ok(entity)
 }
 
 /// An entity as every `game/…` method writes and reads it.

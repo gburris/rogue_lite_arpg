@@ -20,6 +20,8 @@ pub(super) use self::considerations::{
 };
 pub use self::considerations::{Action, BrainDefinition};
 pub use self::decide::ScoreTrace;
+#[cfg(feature = "dev")]
+pub use self::decide::{ClearBrain, FreezeBrain, StepBrain};
 use self::decide::{RunningBehavior, schedule_first_decision};
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
@@ -37,8 +39,8 @@ const DECISION_PERIOD: f32 = 0.1;
 
 /// A character's utility brain: its static definition, the behaviors running in its motion and
 /// action slots, and its start roll retry delays. Only [`decide`] changes which behaviors it holds,
-/// every [`DECISION_PERIOD`] with a random per-brain offset. Its requests start and stop the
-/// game's motions and actions, which report back with
+/// every [`DECISION_PERIOD`] with a random per-brain offset unless frozen (see [`FreezeBrain`]).
+/// Its requests start and stop the game's motions and actions, which report back with
 /// [`MotionFinished`], [`MotionFailed`], [`ActionFinished`] or [`ActionFailed`].
 #[derive(Component, Debug)]
 #[component(on_add = schedule_first_decision)]
@@ -250,6 +252,11 @@ impl Brain {
         }
     }
 
+    #[cfg(feature = "dev")]
+    fn clear_running_behaviors(&mut self) {
+        self.running_behaviors.clear();
+    }
+
     fn drop_committed_behavior(&mut self, running: RunningBehavior) {
         self.running_behaviors
             .retain(|other| other.behavior != running.behavior);
@@ -314,4 +321,12 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(BrainSystems::Execute),
             ),
         );
+    #[cfg(feature = "dev")]
+    app.add_systems(
+        Update,
+        (decide::step_frozen_brains, decide::clear_frozen_brains)
+            .chain()
+            .after(decide::decide_behavior)
+            .in_set(BrainSystems::Decision),
+    );
 }

@@ -1,25 +1,32 @@
 use bevy::ecs::query::QueryData;
 use bevy::feathers::constants::{icons, size};
 use bevy::feathers::containers::{flex_spacer, pane, pane_body, pane_header};
-use bevy::feathers::controls::{ButtonVariant, FeathersToolButton};
+use bevy::feathers::controls::{ButtonVariant, FeathersSlider, FeathersToolButton};
 use bevy::feathers::display::{icon, label, label_dim};
+use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
-use bevy::ui_widgets::Activate;
+use bevy::ui_widgets::{Activate, SliderPrecision, SliderRange, SliderValue, ValueChange};
 
 use super::behavior_list::behavior_section;
-use super::colors::{ORANGE, RED, awareness_dot};
+use super::brain_controls::brain_controls;
+use super::colors::{ORANGE, awareness_dot};
 use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
 use super::widgets::{
-    Meter, Readout, dim_mono_text, meter, mono_font, mono_text, on_workbench_control_clicked,
-    readout, set_shown_if_changed, set_text_if_changed,
+    Readout, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout, row_name,
+    set_text_if_changed, text_button,
 };
+use crate::dev::sandbox::{defeat_character, set_health, set_mana};
 use crate::prelude::*;
 
 const INSPECTOR_WIDTH: Val = Val::Px(300.0);
 
-/// Width of the name column in the inspector's status lines.
-const STATUS_NAME_WIDTH: Val = Val::Px(52.0);
+/// Width of the name column in the inspector's slider and status rows.
+const ROW_NAME_WIDTH: Val = Val::Px(52.0);
+
+/// Lowest health the health slider sets, so dragging it can't defeat the character by accident;
+/// the Defeat button does that.
+const LOWEST_SLIDER_HEALTH: f32 = 1.0;
 
 /// Where the workbench docks the inspector, along its right edge.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -65,17 +72,41 @@ impl CharacterNameDataItem<'_, '_> {
     }
 }
 
-/// Marks the parts of the inspector's status line that show this: its [`Readout`], and the
-/// health [`Meter`] or the text saying how long a slot has held its behavior.
+/// Marks the parts of a slot's status line in the inspector: its [`Readout`], and the text saying
+/// how long the slot has held its behavior.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StatusLine {
-    Health,
     Motion,
     Action,
 }
 
+/// An inspector slider that shows the inspected character's health or mana, and sets it when
+/// dragged.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CharacterSlider {
+    Health,
+    Mana,
+}
+
+impl CharacterSlider {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Health => "health",
+            Self::Mana => "mana",
+        }
+    }
+
+    fn lowest_value(self) -> f32 {
+        match self {
+            Self::Health => LOWEST_SLIDER_HEALTH,
+            Self::Mana => 0.0,
+        }
+    }
+}
+
 /// The badge in a slot's status line that shows the interrupt tier of the committed behavior
-/// holding the slot, hidden while the slot is empty or its behavior continuously scored.
+/// holding the slot, hidden while the slot is empty or its behavior continuously scored. It keeps
+/// its space while hidden, so the status line doesn't shift as committed behaviors start and end.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct CommitBadge {
     status_line: StatusLine,
@@ -95,7 +126,7 @@ pub(super) fn match_inspector_to_selection(
     mut commands: Commands,
     docks: Query<Entity, With<InspectorDock>>,
     selected_characters: Query<
-        (CharacterNameData, &Brain, Has<Inspector>),
+        (CharacterNameData, &Brain, Has<Mana>, Has<Inspector>),
         With<SelectedCharacter>,
     >,
     inspectors: Query<(Entity, &InspectorOf)>,
@@ -112,12 +143,13 @@ pub(super) fn match_inspector_to_selection(
             commands.entity(inspector).despawn();
         }
     }
-    if let Some((character_name, brain, false)) = selected_character {
+    if let Some((character_name, brain, has_mana, false)) = selected_character {
         let behavior_count = brain.definition().behaviors.len();
         commands.spawn_scene(inspector_panel(
             dock,
             character_name.entity,
             character_name.display_name(),
+            has_mana,
             behavior_count,
         ));
     }
@@ -141,18 +173,44 @@ pub(super) fn match_score_trace_to_inspector(
     }
 }
 
-/// Refreshes the inspector's status line: health, what each slot holds and for how long, and the
+/// Sets the inspector's [`CharacterSlider`]s to the inspected character's health and mana.
+pub(super) fn match_character_sliders_to_inspected_character(
+    mut commands: Commands,
+    inspected_character: Single<(&Health, Option<&Mana>), With<Inspector>>,
+    character_sliders: Query<(Entity, &CharacterSlider, &SliderValue, &SliderRange)>,
+) {
+    let (health, mana) = *inspected_character;
+    for (slider, &character_slider, value, range) in &character_sliders {
+        let (current, max) = match character_slider {
+            CharacterSlider::Health => (health.hp, health.max_hp),
+            CharacterSlider::Mana => match mana {
+                Some(mana) => (mana.current, mana.max),
+                None => continue,
+            },
+        };
+        let shown_range = SliderRange::new(character_slider.lowest_value(), max);
+        if *range != shown_range {
+            commands.entity(slider).try_insert(shown_range);
+        }
+        // Whole numbers, since the slider prints every decimal a value has.
+        let shown_value = SliderValue(current.round());
+        if *value != shown_value {
+            commands.entity(slider).try_insert(shown_value);
+        }
+    }
+}
+
+/// Refreshes the inspector's status lines: what each slot holds and for how long, and the
 /// interrupt tier of a committed slot.
 pub(super) fn refresh_inspector_status(
     virtual_time: Res<Time<Virtual>>,
-    inspected_character: Single<(Entity, &Brain, &Health), With<Inspector>>,
+    inspected_character: Single<(Entity, &Brain), With<Inspector>>,
     actions: ActionStatus,
     mut readouts: Query<(&StatusLine, &mut Readout)>,
-    mut meters: Query<&mut Meter, With<StatusLine>>,
     mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
-    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Node)>,
+    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Visibility)>,
 ) {
-    let (character, brain, health) = *inspected_character;
+    let (character, brain) = *inspected_character;
     let now = virtual_time.elapsed_secs();
     let mut motion_line = None;
     let mut action_line = None;
@@ -193,28 +251,18 @@ pub(super) fn refresh_inspector_status(
         }
     }
     let slot_line = |status_line: StatusLine| match status_line {
-        StatusLine::Health => None,
         StatusLine::Motion => motion_line.as_ref(),
         StatusLine::Action => action_line.as_ref(),
     };
     for (&status_line, mut readout) in &mut readouts {
-        let value = match status_line {
-            StatusLine::Health => format!("{:.0} / {:.0}", health.hp, health.max_hp),
-            StatusLine::Motion | StatusLine::Action => {
-                slot_line(status_line).map_or_else(|| "-".to_owned(), |slot| slot.name.clone())
-            }
-        };
+        let value = slot_line(status_line).map_or_else(|| "-".to_owned(), |slot| slot.name.clone());
         readout.set_if_neq(Readout { value });
-    }
-    for mut meter in &mut meters {
-        let fraction = health.hp / health.max_hp;
-        meter.set_if_neq(Meter { fraction, ..*meter });
     }
     for (&status_line, mut age_text) in &mut age_texts {
         let age = slot_line(status_line).map_or("", |slot| &slot.age);
         set_text_if_changed(&mut age_text, age);
     }
-    for (badge, mut badge_text, mut badge_node) in &mut commit_badges {
+    for (badge, mut badge_text, mut badge_visibility) in &mut commit_badges {
         let committed_tier = slot_line(badge.status_line).and_then(|slot| slot.committed_tier);
         if let Some(committed_tier) = committed_tier {
             set_text_if_changed(
@@ -222,7 +270,43 @@ pub(super) fn refresh_inspector_status(
                 &format!("committed · tier {committed_tier}"),
             );
         }
-        set_shown_if_changed(&mut badge_node, committed_tier.is_some());
+        badge_visibility.set_if_neq(if committed_tier.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+fn on_character_slider_changed(
+    value_change: On<ValueChange<f32>>,
+    mut commands: Commands,
+    character_sliders: Query<&CharacterSlider>,
+    inspected_characters: Query<Entity, With<Inspector>>,
+) {
+    let Ok(&character_slider) = character_sliders.get(value_change.source) else {
+        return;
+    };
+    commands
+        .entity(value_change.source)
+        .try_insert(SliderValue(value_change.value));
+    for character in &inspected_characters {
+        match character_slider {
+            CharacterSlider::Health => {
+                set_health(&mut commands, character, value_change.value, None);
+            }
+            CharacterSlider::Mana => set_mana(&mut commands, character, value_change.value, None),
+        }
+    }
+}
+
+fn on_defeat_pressed(
+    _: On<Activate>,
+    mut commands: Commands,
+    inspected_characters: Query<(Entity, &Health), With<Inspector>>,
+) {
+    for (character, health) in &inspected_characters {
+        defeat_character(&mut commands, character, health);
     }
 }
 
@@ -240,9 +324,11 @@ fn inspector_panel(
     dock: Entity,
     character: Entity,
     title: String,
+    has_mana: bool,
     behavior_count: usize,
 ) -> impl Scene {
     let inspector_of = InspectorOf { character };
+    let mana_slider = has_mana.then(|| bsn_list! { @character_slider(CharacterSlider::Mana) });
     let entity_id = format!("#{character}");
     bsn! {
         @pane()
@@ -271,23 +357,26 @@ fn inspector_panel(
                 on(on_workbench_control_clicked)
             ]
             --
+            @brain_controls()
+            --
             @pane_body()
             Node {
                 row_gap: px(8),
                 padding: px(8),
             }
             Children [
-                @status_readout("health", StatusLine::Health)
                 Node {
-                    column_gap: px(8),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(4),
                 }
                 Children [
-                    @meter(RED.base)
-                    ~{StatusLine::Health}
-                    Node {
-                        flex_grow: 1.0,
-                        align_self: AlignSelf::Center,
-                    }
+                    @character_slider(CharacterSlider::Health)
+                    Children [
+                        @text_button("Defeat", RoundedCorners::All)
+                        on(on_defeat_pressed)
+                    ]
+                    --
+                    {mana_slider}
                 ]
                 --
                 Node {
@@ -308,10 +397,23 @@ fn inspector_panel(
     }
 }
 
-fn status_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
+/// A [`CharacterSlider`] named on its left, whose value is rounded to whole numbers as it is
+/// dragged.
+fn character_slider(character_slider: CharacterSlider) -> impl Scene {
     bsn! {
-        @readout(name, size::SMALL_FONT, STATUS_NAME_WIDTH)
-        ~{status_line}
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: px(4),
+        }
+        Children [
+            @row_name(character_slider.name(), size::SMALL_FONT, ROW_NAME_WIDTH)
+            --
+            @FeathersSlider
+            ~{character_slider}
+            SliderPrecision(0)
+            on(on_character_slider_changed)
+            on(on_workbench_control_clicked)
+        ]
     }
 }
 
@@ -319,7 +421,8 @@ fn status_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
 /// behavior.
 fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
     bsn! {
-        @status_readout(name, status_line)
+        @readout(name, size::SMALL_FONT, ROW_NAME_WIDTH)
+        ~{status_line}
         Children [
             @commit_badge(status_line)
             --
@@ -335,8 +438,8 @@ fn commit_badge(status_line: StatusLine) -> impl Scene {
     bsn! {
         @mono_text(size::EXTRA_SMALL_FONT)
         ~{CommitBadge { status_line }}
+        Visibility::Hidden
         Node {
-            display: Display::None,
             margin: UiRect::left(px(4)),
             padding: UiRect::horizontal(px(4)),
             border: px(1),

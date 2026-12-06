@@ -4,21 +4,27 @@ use bevy::remote::{BrpError, BrpResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::methods::{entity_id, invalid_params, parse_entity, parse_params};
+use super::methods::{
+    entity_id, invalid_params, parse_entity, parse_matching_entity, parse_params,
+};
+use crate::dev::sandbox;
 use crate::prelude::*;
 
 #[derive(Deserialize)]
 struct TeleportParams {
+    entity: u64,
     position: Vec2,
 }
 
-pub(super) fn teleport_player(
+pub(super) fn teleport(
     In(params): In<Option<Value>>,
-    mut player: Single<&mut Transform, With<Player>>,
+    mut commands: Commands,
+    characters: Query<(), With<Character>>,
 ) -> BrpResult {
-    let TeleportParams { position } = parse_params(params)?;
+    let TeleportParams { entity, position } = parse_params(params)?;
 
-    player.translation = position.extend(player.translation.z);
+    let character = parse_matching_entity(entity, &characters, "is not a character")?;
+    sandbox::teleport_character(&mut commands, character, position);
 
     Ok(Value::Null)
 }
@@ -52,11 +58,7 @@ pub(super) fn spawn_enemies(In(params): In<Option<Value>>, world: &mut World) ->
     } = parse_params(params)?;
 
     let enemies_before = all_enemies(world);
-    let spawns = positions
-        .into_iter()
-        .map(|position| EnemySpawn { position, kind })
-        .collect();
-    world.trigger(SpawnEnemies(spawns));
+    sandbox::spawn_enemies(&mut world.commands(), kind, positions);
     world.flush();
 
     // `SpawnEnemies` doesn't report what it spawned, so the new enemies are the ones that
@@ -128,7 +130,7 @@ pub(super) fn despawn_enemies(
     enemies: Query<Entity, With<Enemy>>,
 ) -> BrpResult {
     for enemy in &enemies {
-        commands.entity(enemy).despawn();
+        sandbox::despawn_character(&mut commands, enemy);
     }
 
     Ok(json!({ "despawned": enemies.count() }))
@@ -142,12 +144,12 @@ struct PlayerHealthParams {
 
 pub(super) fn set_player_health(
     In(params): In<Option<Value>>,
-    mut player_health: Single<&mut Health, With<Player>>,
+    mut commands: Commands,
+    player: Single<Entity, (With<Player>, With<Health>)>,
 ) -> BrpResult {
     let PlayerHealthParams { hp, max_hp } = parse_params(params)?;
 
-    player_health.max_hp = max_hp;
-    player_health.hp = hp.min(max_hp);
+    sandbox::set_health(&mut commands, *player, hp, Some(max_hp));
 
     Ok(Value::Null)
 }
@@ -160,14 +162,13 @@ struct EnemyHealthParams {
 
 pub(super) fn set_enemy_health(
     In(params): In<Option<Value>>,
-    mut enemy_healths: Query<&mut Health, With<Enemy>>,
+    mut commands: Commands,
+    enemies_with_health: Query<(), (With<Enemy>, With<Health>)>,
 ) -> BrpResult {
     let EnemyHealthParams { entity, hp } = parse_params(params)?;
 
-    let mut health = enemy_healths
-        .get_mut(parse_entity(entity)?)
-        .map_err(|_| invalid_params(format!("entity {entity} is not an enemy with health")))?;
-    health.hp = hp.clamp(0.0, health.max_hp);
+    let enemy = parse_matching_entity(entity, &enemies_with_health, "is not an enemy with health")?;
+    sandbox::set_health(&mut commands, enemy, hp, None);
 
     Ok(Value::Null)
 }
@@ -180,14 +181,12 @@ struct PlayerManaParams {
 
 pub(super) fn set_player_mana(
     In(params): In<Option<Value>>,
-    mut player_mana: Single<&mut Mana, With<Player>>,
+    mut commands: Commands,
+    player: Single<Entity, (With<Player>, With<Mana>)>,
 ) -> BrpResult {
     let PlayerManaParams { mana, max_mana } = parse_params(params)?;
 
-    if let Some(max_mana) = max_mana {
-        player_mana.max = max_mana;
-    }
-    player_mana.current = mana.min(player_mana.max);
+    sandbox::set_mana(&mut commands, *player, mana, max_mana);
 
     Ok(Value::Null)
 }
@@ -204,11 +203,58 @@ pub(super) fn set_invincible(
 ) -> BrpResult {
     let InvincibleParams { invincible } = parse_params(params)?;
 
-    if invincible {
-        commands.entity(*player).insert(Invincible);
-    } else {
-        commands.entity(*player).remove::<Invincible>();
-    }
+    sandbox::set_invincible(&mut commands, *player, invincible);
+
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
+struct FreezeBrainParams {
+    entity: u64,
+    frozen: bool,
+}
+
+pub(super) fn freeze_brain(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    brains: Query<(), With<Brain>>,
+) -> BrpResult {
+    let FreezeBrainParams { entity, frozen } = parse_params(params)?;
+
+    let character = parse_matching_entity(entity, &brains, "has no brain")?;
+    sandbox::set_brain_frozen(&mut commands, character, frozen);
+
+    Ok(Value::Null)
+}
+
+/// Params of a method that takes only a character.
+#[derive(Deserialize)]
+struct CharacterParams {
+    entity: u64,
+}
+
+pub(super) fn step_brain(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    frozen_brains: Query<(), (With<Brain>, With<FreezeBrain>)>,
+) -> BrpResult {
+    let CharacterParams { entity } = parse_params(params)?;
+
+    let character = parse_matching_entity(entity, &frozen_brains, "has no frozen brain")?;
+    sandbox::step_brain(&mut commands, character);
+
+    Ok(Value::Null)
+}
+
+pub(super) fn clear_brain(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    frozen_brains: Query<(), (With<Brain>, With<FreezeBrain>)>,
+) -> BrpResult {
+    let CharacterParams { entity } = parse_params(params)?;
+
+    let character = parse_matching_entity(entity, &frozen_brains, "has no frozen brain")?;
+    sandbox::clear_brain(&mut commands, character);
 
     Ok(Value::Null)
 }

@@ -254,6 +254,12 @@ pub(super) fn on_stop_action(
     }
 }
 
+/// Dev only: ends every use `holder` has under way at once, sustained or not.
+#[cfg(feature = "dev")]
+pub fn despawn_action_uses(holder: &mut EntityWorldMut) {
+    holder.despawn_related::<ActionsInUse>();
+}
+
 /// Ends each use whose holder is interrupted (see [`InterruptionState`]), locking out one
 /// interrupted during its wind-up, has each finished wind-up take effect, and ends each timed use
 /// that has played out.

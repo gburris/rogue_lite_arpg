@@ -307,7 +307,7 @@ fn check_windup_lockout(game: &mut ScriptedGame) -> Result<String> {
     let position = find_enemy_position(&drinking, warrior)?;
     let beside = [position[0] - SWING_DISTANCE, position[1]];
     game.snapshot_with_new_hits()?;
-    game.call("game/teleport_player", json!({ "position": beside }))?;
+    teleport_player(game, &drinking, beside)?;
     game.call("game/player_input", attack_input(beside, position, 0.0))?;
     let stopped = game.wait_until("the drink to stop", WAIT_TIMEOUT, |snapshot| {
         !is_drinking(snapshot, warrior)
@@ -327,7 +327,7 @@ fn check_windup_lockout(game: &mut ScriptedGame) -> Result<String> {
     // Far from the player again, the warrior drinks as soon as its potion allows.
     let knocked_to = find_enemy_position(&stopped, warrior)?;
     let away = [knocked_to[0] - DRINKING_DISTANCE, knocked_to[1]];
-    game.call("game/teleport_player", json!({ "position": away }))?;
+    teleport_player(game, &stopped, away)?;
     let drinking_again =
         game.wait_until("the warrior to drink again", WAIT_TIMEOUT, |snapshot| {
             is_drinking(snapshot, warrior)
@@ -438,6 +438,16 @@ fn make_player_invincible(game: &mut ScriptedGame) -> Result<()> {
     Ok(())
 }
 
+/// Teleports the player that `snapshot` shows to `position`.
+fn teleport_player(game: &mut ScriptedGame, snapshot: &Value, position: Point) -> Result<()> {
+    let player = &snapshot["player"]["entity"];
+    game.call(
+        "game/teleport",
+        json!({ "entity": player, "position": position }),
+    )?;
+    Ok(())
+}
+
 fn wait_game_seconds(game: &mut ScriptedGame, seconds: f64) -> Result<()> {
     let started_at = number(&game.snapshot()?["time"]);
     game.wait_until(
@@ -472,7 +482,7 @@ fn kill_enemy(game: &mut ScriptedGame, enemy: u64) -> Result<()> {
         );
         let position = find_enemy_position(&snapshot, enemy)?;
         let beside = [position[0] - SWING_DISTANCE, position[1]];
-        game.call("game/teleport_player", json!({ "position": beside }))?;
+        teleport_player(game, &snapshot, beside)?;
         game.call("game/player_input", attack_input(beside, position, 0.0))?;
         thread::sleep(Duration::from_millis(200));
     }

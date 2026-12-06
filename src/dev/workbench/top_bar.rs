@@ -10,7 +10,7 @@ use bevy::ui_widgets::Activate;
 
 use super::widgets::{
     Readout, key_hint, key_hint_button, on_workbench_control_clicked, readout, segmented_buttons,
-    set_text_if_changed, text_button, toolbar,
+    set_marker_if_changed, set_text_if_changed, text_button, toolbar,
 };
 use crate::dev::ControlTime;
 use crate::prelude::*;
@@ -89,13 +89,13 @@ pub(super) fn refresh_pause_buttons(
         set_text_if_changed(&mut caption_text, pause_caption);
     }
     for (step_button, is_disabled) in &step_buttons {
-        if is_disabled == is_paused {
-            if is_paused {
-                commands.entity(step_button).remove::<InteractionDisabled>();
-            } else {
-                commands.entity(step_button).insert(InteractionDisabled);
-            }
-        }
+        set_marker_if_changed(
+            &mut commands,
+            step_button,
+            InteractionDisabled,
+            is_disabled,
+            !is_paused,
+        );
     }
 }
 

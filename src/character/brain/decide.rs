@@ -40,7 +40,7 @@ impl RunningBehavior {
     }
 }
 
-type DecidingBrains<'world, 'state> = Query<
+type DecidingBrains<'world, 'state, Filter = ()> = Query<
     'world,
     'state,
     (
@@ -48,7 +48,34 @@ type DecidingBrains<'world, 'state> = Query<
         DecisionInputComponents,
         Option<&'static mut ScoreTrace>,
     ),
+    Filter,
 >;
+
+/// The brains that make paced decisions: in dev builds, those without [`FreezeBrain`].
+#[cfg(feature = "dev")]
+type PacedBrainFilter = Without<FreezeBrain>;
+#[cfg(not(feature = "dev"))]
+type PacedBrainFilter = ();
+
+/// Dev only: keeps a character's brain from deciding unless a [`StepBrain`] asks it to, so the
+/// behaviors in its slots keep running. A committed behavior still ends when what it ran finishes,
+/// leaving its slots empty.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct FreezeBrain;
+
+/// Dev only: asks a [`FreezeBrain`] brain for one decision on the next decision phase, after which
+/// the marker is removed. A brain that isn't frozen only loses the marker.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct StepBrain;
+
+/// Dev only: empties a [`FreezeBrain`] brain's slots on the next decision phase and is then
+/// removed. [`issue_running_motion`] then stops the character's motion, and
+/// [`issue_running_action`] its sustained uses. A brain that isn't frozen only loses the marker.
+#[cfg(feature = "dev")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct ClearBrain;
 
 /// Debug readout of a brain's last decision: one explanation per behavior, in
 /// definition order. Only brains carrying it pay for the explanations.
@@ -120,13 +147,16 @@ pub(super) struct DecisionCommands<'w, 's> {
     time: Res<'w, Time<Virtual>>,
     queries: DecisionQueries<'w, 's>,
     brains: DecidingBrains<'w, 's>,
+    #[cfg(feature = "dev")]
+    frozen_brains: Query<'w, 's, (), With<FreezeBrain>>,
     #[cfg(feature = "dev_tools")]
     decision_stats: ResMut<'w, DecisionStats>,
 }
 
 impl DecisionCommands<'_, '_> {
     /// Ends `character`'s committed behavior that ran what finished (see
-    /// [`Brain::finish_committed_behavior`]) and, if one ended, decides again at once.
+    /// [`Brain::finish_committed_behavior`]) and, if one ended, decides again at once unless the
+    /// brain is frozen.
     pub(super) fn finish_and_redecide(
         &mut self,
         character: Entity,
@@ -136,6 +166,10 @@ impl DecisionCommands<'_, '_> {
             return;
         };
         if !brain.finish_committed_behavior(ran_what_finished) {
+            return;
+        }
+        #[cfg(feature = "dev")]
+        if self.frozen_brains.contains(character) {
             return;
         }
         let inputs = DecisionInputs {
@@ -161,7 +195,7 @@ impl DecisionCommands<'_, '_> {
 pub(super) fn decide_behavior(
     time: Res<Time<Virtual>>,
     queries: DecisionQueries,
-    mut brains: DecidingBrains,
+    mut brains: DecidingBrains<PacedBrainFilter>,
     #[cfg(feature = "dev_tools")] mut decision_stats: ResMut<DecisionStats>,
 ) {
     let now = time.elapsed_secs();
@@ -182,6 +216,46 @@ pub(super) fn decide_behavior(
         );
         #[cfg(feature = "dev_tools")]
         decision_stats.record_paced_decision();
+    }
+}
+
+/// Applies every [`StepBrain`].
+#[cfg(feature = "dev")]
+pub(super) fn step_frozen_brains(
+    mut commands: Commands,
+    time: Res<Time<Virtual>>,
+    queries: DecisionQueries,
+    mut frozen_brains: DecidingBrains<With<FreezeBrain>>,
+    steps: Query<Entity, With<StepBrain>>,
+) {
+    for character in &steps {
+        commands.entity(character).try_remove::<StepBrain>();
+        let Ok((mut brain, components, mut score_trace)) = frozen_brains.get_mut(character) else {
+            continue;
+        };
+        redecide_now(
+            &mut brain,
+            &DecisionInputs {
+                components: &components,
+                queries: &queries,
+                now: time.elapsed_secs(),
+            },
+            score_trace.as_deref_mut(),
+        );
+    }
+}
+
+/// Applies every [`ClearBrain`].
+#[cfg(feature = "dev")]
+pub(super) fn clear_frozen_brains(
+    mut commands: Commands,
+    mut brains: Query<(Entity, &mut Brain, Has<FreezeBrain>), With<ClearBrain>>,
+) {
+    for (character, mut brain, is_frozen) in &mut brains {
+        commands.entity(character).try_remove::<ClearBrain>();
+        if is_frozen {
+            brain.clear_running_behaviors();
+        }
     }
 }
 

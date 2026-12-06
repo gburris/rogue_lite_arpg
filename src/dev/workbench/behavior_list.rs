@@ -1,5 +1,6 @@
 use std::fmt::Write as _;
 
+use bevy::ecs::system::SystemParam;
 use bevy::feathers::constants::size;
 use bevy::prelude::*;
 
@@ -9,7 +10,7 @@ use super::collapsible::{
 use super::colors::{BLUE, ORANGE};
 use super::inspector::Inspector;
 use super::timeline::TimelineScrub;
-use super::timeline_record::TimelineRecord;
+use super::timeline_record::{RecordedDecision, TimelineRecord};
 use super::widgets::{
     Meter, TextTone, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
     set_text_if_changed,
@@ -61,6 +62,55 @@ pub(super) enum BehaviorRowText {
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct DecisionAge;
 
+/// The decision the inspector shows: the one the timeline is scrubbed to, or else the inspected
+/// character's last. Systems that read it skip while no character is inspected.
+#[derive(SystemParam)]
+pub(super) struct ShownDecision<'w, 's> {
+    inspected_character:
+        Single<'w, 's, (&'static Brain, Option<&'static ScoreTrace>), With<Inspector>>,
+    scrubbed_timelines: Query<'w, 's, (&'static TimelineRecord, &'static TimelineScrub)>,
+}
+
+impl ShownDecision<'_, '_> {
+    pub(super) fn brain(&self) -> &Brain {
+        self.inspected_character.0
+    }
+
+    fn scrubbed_decision(&self) -> Option<&RecordedDecision> {
+        self.scrubbed_timelines
+            .iter()
+            .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub.time))
+    }
+
+    pub(super) fn is_scrubbed(&self) -> bool {
+        self.scrubbed_decision().is_some()
+    }
+
+    pub(super) fn score_trace(&self) -> Option<&ScoreTrace> {
+        self.scrubbed_decision()
+            .map(|decision| &decision.score_trace)
+            .or(self.inspected_character.1)
+    }
+
+    /// How behavior `index` scored in the decision.
+    pub(super) fn explanation(&self, index: usize) -> Option<&BehaviorScoreExplanation> {
+        self.score_trace()
+            .and_then(|score_trace| score_trace.behavior_explanations.get(index))
+    }
+
+    /// Whether behavior `index` was running when the decision was shown.
+    pub(super) fn is_running(&self, index: usize) -> bool {
+        let name = self.brain().definition().behaviors[index].name;
+        match self.scrubbed_decision() {
+            Some(decision) => decision.running_behavior_names.contains(&name),
+            None => self
+                .brain()
+                .running_behavior_starts()
+                .any(|(running_name, _)| running_name == name),
+        }
+    }
+}
+
 /// What a behavior row shows of its behavior.
 #[derive(Clone, Copy, Debug)]
 struct BehaviorRowSummary<'a> {
@@ -89,8 +139,7 @@ impl BehaviorRowSummary<'_> {
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
-    inspected_character: Single<(&Brain, Option<&ScoreTrace>), With<Inspector>>,
-    scrubbed_timelines: Query<(&TimelineRecord, &TimelineScrub)>,
+    shown_decision: ShownDecision,
     behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
     children: Query<&Children>,
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
@@ -99,30 +148,15 @@ pub(super) fn refresh_behavior_list(
     mut momentum_bonuses: Query<&mut Node, (With<MomentumBonus>, Without<BehaviorRowText>)>,
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
-    let (brain, live_score_trace) = *inspected_character;
     let (behavior_list, rows) = *behavior_list;
-    let behaviors = brain.definition().behaviors;
-    let scrubbed_decision = scrubbed_timelines
-        .iter()
-        .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub.time));
-    let score_trace = scrubbed_decision
-        .map(|decision| &decision.score_trace)
-        .or(live_score_trace);
-    let explanation_of = |index: usize| {
-        score_trace.and_then(|score_trace| score_trace.behavior_explanations.get(index))
-    };
-    let is_running = |index: usize| match scrubbed_decision {
-        Some(decision) => decision
-            .running_behavior_names
-            .contains(&behaviors[index].name),
-        None => brain
-            .running_behavior_starts()
-            .any(|(name, _)| name == behaviors[index].name),
-    };
+    let behaviors = shown_decision.brain().definition().behaviors;
+    let score_trace = shown_decision.score_trace();
+    let explanation_of = |index: usize| shown_decision.explanation(index);
+    let is_running = |index: usize| shown_decision.is_running(index);
     let decision_age = match score_trace {
         Some(score_trace) if !score_trace.behavior_explanations.is_empty() => {
             let age = virtual_time.elapsed_secs() - score_trace.decided_at;
-            if scrubbed_decision.is_some() {
+            if shown_decision.is_scrubbed() {
                 format!("scrubbed · {age:.1} s ago")
             } else {
                 format!("{age:.1} s ago")

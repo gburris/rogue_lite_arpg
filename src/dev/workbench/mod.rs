@@ -11,6 +11,7 @@ mod sandbox_panels;
 mod selection;
 mod tags;
 mod timeline;
+mod timeline_record;
 mod toggle;
 mod top_bar;
 mod widgets;
@@ -50,7 +51,7 @@ pub(super) fn plugin(app: &mut App) {
     ))
     .insert_resource(UiTheme(create_dark_theme()))
     .add_observer(cooldown_wheel::on_action_took_effect)
-    .add_observer(timeline::on_action_took_effect)
+    .add_observer(timeline_record::on_action_took_effect)
     .configure_sets(
         Update,
         PanelRefreshSystems
@@ -134,7 +135,7 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(PanelRefreshSystems),
             )
                 .chain(),
-            timeline::record_timeline.in_set(InGameSystems::Measure),
+            timeline_record::record_timeline.in_set(InGameSystems::Measure),
         ),
     )
     // After the camera follows the player and before UI layout, so tags never trail the camera.

@@ -105,8 +105,8 @@ impl CharacterSlider {
 }
 
 /// The badge in a slot's status line that shows the interrupt tier of the committed behavior
-/// holding the slot, hidden while the slot is empty or its behavior continuously scored. Hiding
-/// keeps its space, so the status line doesn't shift when a short commit starts or ends.
+/// holding the slot, hidden while the slot is empty or its behavior continuously scored. It keeps
+/// its space while hidden, so the status line doesn't shift as committed behaviors start and end.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct CommitBadge {
     status_line: StatusLine,

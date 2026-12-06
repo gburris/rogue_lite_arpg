@@ -16,7 +16,7 @@ use crate::prelude::*;
 
 const SCORE_BAR_WIDTH: Val = Val::Px(64.0);
 
-/// Room for a score such as "0.42" or the longest short skip label, so the bars line up.
+/// Room for a score such as "0.42" or a skip reason's short label, so the bars line up.
 const SCORE_VALUE_WIDTH: Val = Val::Px(44.0);
 
 /// Indent of a behavior row's note and considerations, past its chevron.
@@ -81,9 +81,9 @@ impl BehaviorRowSummary<'_> {
 }
 
 /// Refreshes the behavior list from the inspected character's last decision, sorting the rows by
-/// score with the unscored ones last. A behavior that sat out keeps the place its score gives it,
-/// so a short committed behavior doesn't reshuffle the list. The decision's highest score fills a
-/// whole score bar.
+/// score with the unscored ones last. A behavior that sat out is sorted by its score too, so the
+/// rows don't reorder each time a committed behavior starts or ends. The decision's highest score
+/// fills a whole score bar.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,

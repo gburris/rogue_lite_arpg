@@ -32,8 +32,8 @@ pub(super) fn despawn_character(commands: &mut Commands, character: Entity) {
     commands.entity(character).despawn();
 }
 
-/// Sets a character's health, clamped to its maximum, after replacing the maximum with `max_hp`
-/// when given.
+/// Sets a character's health, clamped between 0 and its maximum, after replacing the maximum
+/// with `max_hp` when given.
 pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, max_hp: Option<f32>) {
     commands
         .entity(character)
@@ -47,8 +47,8 @@ pub(super) fn set_health(commands: &mut Commands, character: Entity, hp: f32, ma
         });
 }
 
-/// Sets a character's mana, clamped to its maximum, after replacing the maximum with `max_mana`
-/// when given.
+/// Sets a character's mana, clamped between 0 and its maximum, after replacing the maximum with
+/// `max_mana` when given.
 pub(super) fn set_mana(
     commands: &mut Commands,
     character: Entity,
@@ -91,7 +91,7 @@ pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(StepBrain);
 }
 
-/// Empties a frozen character's brain's slots and ends every use the character has under way; see
+/// Ends every action a frozen character is using and empties its brain's slots; see
 /// [`ClearBrain`].
 pub(super) fn clear_brain(commands: &mut Commands, character: Entity) {
     commands.entity(character).try_insert(ClearBrain);

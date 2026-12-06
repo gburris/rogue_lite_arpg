@@ -467,7 +467,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F7 | Dev | When paused, runs one frame of exactly one fixed step |
 | `` ` `` | Dev | Opens or closes the workbench (see below) |
 | 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Activity and Physics layers, which stay drawn while the workbench is closed. |
-| Delete | Dev, workbench open | Despawns the character selected by clicking it: an enemy or villager, never the player |
+| Delete | Dev, workbench open | Despawns the selected character |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent
 average and slower than 60 fps.

@@ -287,9 +287,8 @@ pub(super) fn on_damage_dealt_knockback(
     }
 }
 
-/// Dev-only switches on a character, in practice the player, that bend the game's rules for
-/// testing. An `invincible` character takes no damage from any source, including damage that
-/// ignores invulnerability.
+/// Dev-only rule changes on a character, for testing. An `invincible` character takes no damage
+/// from any source, even damage that ignores invulnerability.
 #[cfg(feature = "dev_tools")]
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct DevMode {

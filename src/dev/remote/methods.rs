@@ -143,9 +143,9 @@ fn add_observation_methods(methods: GameMethods) -> GameMethods {
             "game/explain",
             "{entity?}",
             "How each of a brain's behaviors scored at its last decision, with every \
-             consideration's input and score, or why the behavior sat out. Without `entity`, \
-             returns a list with every brain. The first call on a brain starts tracing it and \
-             returns no behaviors; it stays traced until it despawns.",
+             consideration's input and score, and why the behavior sat out if it did. Without \
+             `entity`, returns a list with every brain. The first call on a brain starts tracing \
+             it and returns no behaviors; it stays traced until it despawns.",
             explain::explain_brains,
         )
         .method(
@@ -255,9 +255,9 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
         .method(
             "game/clear_brain",
             "{entity}",
-            "Ends every use the character of a brain frozen by game/freeze_brain has under way at \
-             once, then stops its motion on the next frame the game isn't paused. `entity` comes \
-             from game/snapshot.",
+            "Empties the slots of a brain frozen by game/freeze_brain. Every action its \
+             character is using ends at once, and its motion stops on the next frame the game \
+             isn't paused. `entity` comes from game/snapshot.",
             setup::clear_brain,
         )
         .method(

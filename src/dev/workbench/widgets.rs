@@ -280,8 +280,8 @@ pub(super) fn set_shown_if_changed(node: &mut Mut<Node>, is_shown: bool) {
     }
 }
 
-/// Gives `entity` the `marker` component while `should_have` is true and takes it away otherwise,
-/// queuing a command only when `has_marker`, whether it has it now, differs.
+/// Inserts `marker` on `entity` when `should_have` is true and removes it otherwise. `has_marker`
+/// says whether `entity` has it now, so nothing is queued when it already matches.
 pub(super) fn set_marker_if_changed<M: Component>(
     commands: &mut Commands,
     entity: Entity,

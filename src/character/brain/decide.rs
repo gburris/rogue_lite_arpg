@@ -70,10 +70,9 @@ pub struct FreezeBrain;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct StepBrain;
 
-/// Dev only: empties a [`FreezeBrain`] brain's slots on the next decision phase, so
-/// [`issue_running_motion`] stops the character's motion and [`issue_running_action`] its
-/// sustained uses, after which the marker is removed. A brain that isn't frozen only loses the
-/// marker.
+/// Dev only: empties a [`FreezeBrain`] brain's slots on the next decision phase and is then
+/// removed. [`issue_running_motion`] then stops the character's motion, and
+/// [`issue_running_action`] its sustained uses. A brain that isn't frozen only loses the marker.
 #[cfg(feature = "dev")]
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct ClearBrain;

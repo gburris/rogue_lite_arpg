@@ -33,7 +33,7 @@ impl SkipReason {
         }
     }
 
-    /// A word or two of [`Self::label`], for a narrow column in dev views.
+    /// A shorter [`Self::label`] that fits a narrow column.
     pub const fn short_label(self) -> &'static str {
         match self {
             Self::SlotCommitted => "held",

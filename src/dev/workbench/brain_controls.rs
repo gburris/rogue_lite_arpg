@@ -15,8 +15,8 @@ use crate::prelude::*;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct BrainFreezeButton;
 
-/// An inspector button that acts only on a frozen brain, Step or Clear, disabled while the
-/// inspected character's brain decides.
+/// An inspector button, Step or Clear, that acts only on a frozen brain and is disabled while the
+/// inspected character's brain isn't frozen.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct FrozenBrainButton;
 

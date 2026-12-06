@@ -161,8 +161,8 @@ pub struct ConsiderationScoreExplanation<V: BrainVocabulary> {
 }
 
 /// How one behavior scored, for the debug trace: why it sat out, if it did, and its final score
-/// with `momentum` applied (`None` when invalid). A behavior that sat out still gets the score it
-/// would have had, so the trace shows how close it is.
+/// with `momentum` applied (`None` when invalid). A behavior that sat out is scored too, so the
+/// trace shows how close it came.
 #[derive(Clone, Debug)]
 pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
     pub skipped: Option<SkipReason>,
@@ -171,9 +171,10 @@ pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
     pub considerations: Vec<ConsiderationScoreExplanation<V>>,
 }
 
-/// Explains behavior `index` exactly as
-/// [`assign_behaviors_to_slots`](super::assignment::assign_behaviors_to_slots) scores it from the
-/// same inputs, reading each consideration's input once.
+/// Explains behavior `index` with the score
+/// [`assign_behaviors_to_slots`](super::assignment::assign_behaviors_to_slots) gives it from the
+/// same inputs, reading each consideration's input once. Unlike assignment, it also scores a
+/// behavior that sat out.
 pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
     definition: &BrainDefinition<V>,
     index: usize,

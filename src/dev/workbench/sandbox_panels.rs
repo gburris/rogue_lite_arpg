@@ -30,8 +30,8 @@ pub(super) struct SpawnTool {
     kind: EnemyKind,
 }
 
-/// A drag of the [`SpawnTool`] that began over the world, held until the left button is
-/// released. It counts down to the next enemy it places.
+/// A press with the [`SpawnTool`] that began over the world, removed when the left button is
+/// released. Its timer counts down to the next enemy it places.
 #[derive(Component, Clone, Debug, Deref, DerefMut)]
 pub(super) struct SpawnToolDrag(Timer);
 
@@ -116,8 +116,8 @@ pub(super) fn match_invincible_checkbox_to_player(
     }
 }
 
-/// Selects the current map's recipe in the [`RecipeSelect`] after the map changed some other way,
-/// such as through a portal.
+/// Selects the current map's recipe in the [`RecipeSelect`] when it shows another, as it does
+/// after a portal changes the map.
 pub(super) fn match_recipe_select_to_map(
     mut commands: Commands,
     recipe_catalog: Res<RecipeCatalog>,

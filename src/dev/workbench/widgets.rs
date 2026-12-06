@@ -287,22 +287,22 @@ pub(super) fn set_shown_if_changed(node: &mut Mut<Node>, is_shown: bool) {
     }
 }
 
-/// Inserts `marker` on `entity` when `should_have` is true and removes it otherwise. `has_marker`
-/// says whether `entity` has it now, so nothing is queued when it already matches.
+/// Inserts `wanted_marker` on `entity`, or removes its `M` when it is `None`. `has_marker` says
+/// whether `entity` has an `M` now, so nothing is queued when it already matches.
 pub(super) fn set_marker_if_changed<M: Component>(
     commands: &mut Commands,
     entity: Entity,
-    marker: M,
     has_marker: bool,
-    should_have: bool,
+    wanted_marker: Option<M>,
 ) {
-    if has_marker == should_have {
-        return;
-    }
-    if should_have {
-        commands.entity(entity).try_insert(marker);
-    } else {
-        commands.entity(entity).try_remove::<M>();
+    match wanted_marker {
+        Some(marker) if !has_marker => {
+            commands.entity(entity).try_insert(marker);
+        }
+        None if has_marker => {
+            commands.entity(entity).try_remove::<M>();
+        }
+        Some(_) | None => {}
     }
 }
 

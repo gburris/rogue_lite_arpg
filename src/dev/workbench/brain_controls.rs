@@ -41,9 +41,8 @@ pub(super) fn refresh_brain_controls(
         set_marker_if_changed(
             &mut commands,
             frozen_brain_button,
-            InteractionDisabled,
             is_disabled,
-            !is_frozen,
+            (!is_frozen).then_some(InteractionDisabled),
         );
     }
     let state = if is_frozen { "frozen" } else { "deciding" };

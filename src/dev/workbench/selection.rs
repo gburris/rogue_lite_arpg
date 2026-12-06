@@ -1,10 +1,12 @@
 use bevy::ecs::system::SystemParam;
 use bevy::math::FloatOrd;
+use bevy::picking::hover::HoverMap;
+use bevy::picking::pointer::{PointerId, PointerLocation};
 use bevy::prelude::*;
 
+use super::Workbench;
 use super::colors::BLUE;
 use super::gizmos::{ACTIVITY_RING_HALF_SIZE, SelectionGizmos, feet_position};
-use super::toggle::WorldPointer;
 use crate::dev::sandbox::{despawn_character, teleport_character};
 use crate::prelude::*;
 
@@ -58,6 +60,52 @@ impl Selection<'_, '_> {
             Some(selected_character) if selected_character != character => UNSELECTED_EMPHASIS,
             _ => 1.0,
         }
+    }
+}
+
+/// Where the mouse is in the world, and whether it is over a workbench panel instead, where its
+/// clicks belong to the panel.
+#[derive(SystemParam)]
+pub(super) struct WorldPointer<'w, 's> {
+    hover_map: Res<'w, HoverMap>,
+    workbench_nodes: Query<'w, 's, (), With<Workbench>>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    pointers: Query<'w, 's, (&'static PointerId, &'static PointerLocation)>,
+    camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<Camera2d>>,
+}
+
+impl WorldPointer<'_, '_> {
+    /// Whether the mouse is over one of the workbench's panels.
+    pub(super) fn is_over_workbench(&self) -> bool {
+        self.hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
+            hits.keys().any(|&entity| {
+                std::iter::once(entity)
+                    .chain(self.parents.iter_ancestors(entity))
+                    .any(|ancestor| self.workbench_nodes.contains(ancestor))
+            })
+        })
+    }
+
+    /// The mouse's position in the viewport, while it is in the window.
+    pub(super) fn viewport_position(&self) -> Option<Vec2> {
+        self.pointers
+            .iter()
+            .find(|(pointer_id, _)| **pointer_id == PointerId::Mouse)
+            .and_then(|(_, pointer_location)| pointer_location.location())
+            .map(|location| location.position)
+    }
+
+    /// The world position the camera shows at `viewport_position`.
+    pub(super) fn viewport_to_world(&self, viewport_position: Vec2) -> Option<Vec2> {
+        let (camera, camera_transform) = *self.camera;
+        camera
+            .viewport_to_world_2d(camera_transform, viewport_position)
+            .ok()
+    }
+
+    /// The world position under the mouse.
+    pub(super) fn world_position(&self) -> Option<Vec2> {
+        self.viewport_to_world(self.viewport_position()?)
     }
 }
 

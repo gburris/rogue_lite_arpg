@@ -92,9 +92,8 @@ pub(super) fn refresh_pause_buttons(
         set_marker_if_changed(
             &mut commands,
             step_button,
-            InteractionDisabled,
             is_disabled,
-            !is_paused,
+            (!is_paused).then_some(InteractionDisabled),
         );
     }
 }

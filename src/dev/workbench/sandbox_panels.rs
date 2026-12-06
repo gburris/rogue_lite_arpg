@@ -12,7 +12,7 @@ use bevy::ui_widgets::{Activate, SetSelected, ValueChange};
 
 use super::Workbench;
 use super::collapsible::collapsible_panel;
-use super::toggle::WorldPointer;
+use super::selection::WorldPointer;
 use super::widgets::{
     Readout, on_workbench_control_clicked, readout, segmented_buttons, set_marker_if_changed,
     text_button, text_checkbox,
@@ -116,7 +116,12 @@ pub(super) fn match_invincible_checkbox_to_player(
 ) {
     let is_invincible = player_dev_modes.iter().any(|dev_mode| dev_mode.invincible);
     for (checkbox, is_checked) in &invincible_checkboxes {
-        set_marker_if_changed(&mut commands, checkbox, Checked, is_checked, is_invincible);
+        set_marker_if_changed(
+            &mut commands,
+            checkbox,
+            is_checked,
+            is_invincible.then_some(Checked),
+        );
     }
 }
 

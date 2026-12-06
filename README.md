@@ -480,7 +480,7 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
 - **Player** has an Invincible checkbox that makes the player immune to damage.
 - **World** shows the map's seed, loads any recipe with a new seed, rebuilds or rerolls the
   current one, and defeats every enemy.
-- **Inspector** opens when you click a character with a brain. It freezes, steps or halts that
+- **Inspector** opens when you click a character with a brain. It freezes, steps or clears that
   character's brain, sets its health and mana, defeats it, and shows what its brain is doing.
 
 Dragging any character, the player included, moves it.

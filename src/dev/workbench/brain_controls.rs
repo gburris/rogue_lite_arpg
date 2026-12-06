@@ -8,38 +8,39 @@ use bevy::ui_widgets::Activate;
 
 use super::inspector::Inspector;
 use super::widgets::{Readout, readout, segmented_buttons, set_marker_if_changed, text_button};
-use crate::dev::sandbox::{halt_brain, set_brain_frozen, step_brain};
+use crate::dev::sandbox::{clear_brain, set_brain_frozen, step_brain};
 use crate::prelude::*;
 
 /// The inspector button that freezes the inspected character's brain, or lets it decide again.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct BrainFreezeButton;
 
-/// The inspector button that makes the inspected character's frozen brain decide once.
+/// An inspector button that acts only on a frozen brain, Step or Clear, disabled while the
+/// inspected character's brain decides.
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct BrainStepButton;
+pub(super) struct FrozenBrainButton;
 
 /// The inspector's readout of whether the inspected character's brain decides or is frozen.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct BrainStateReadout;
 
 /// Shows on the brain controls whether the inspected brain is frozen: Freeze is highlighted, Step
-/// is enabled, and the readout says "frozen".
+/// and Clear are enabled, and the readout says "frozen".
 pub(super) fn refresh_brain_controls(
     mut commands: Commands,
-    inspected_character: Single<Has<BrainFrozen>, With<Inspector>>,
+    inspected_character: Single<Has<FreezeBrain>, With<Inspector>>,
     mut freeze_buttons: Query<&mut ButtonVariant, With<BrainFreezeButton>>,
-    step_buttons: Query<(Entity, Has<InteractionDisabled>), With<BrainStepButton>>,
+    frozen_brain_buttons: Query<(Entity, Has<InteractionDisabled>), With<FrozenBrainButton>>,
     mut state_readouts: Query<&mut Readout, With<BrainStateReadout>>,
 ) {
     let is_frozen = *inspected_character;
     for mut variant in &mut freeze_buttons {
         variant.set_if_neq(ButtonVariant::selected(is_frozen));
     }
-    for (step_button, is_disabled) in &step_buttons {
+    for (frozen_brain_button, is_disabled) in &frozen_brain_buttons {
         set_marker_if_changed(
             &mut commands,
-            step_button,
+            frozen_brain_button,
             InteractionDisabled,
             is_disabled,
             !is_frozen,
@@ -53,7 +54,7 @@ pub(super) fn refresh_brain_controls(
     }
 }
 
-/// The inspector's second header row: Freeze, Step and Halt for the inspected character's brain,
+/// The inspector's second header row: Freeze, Step and Clear for the inspected character's brain,
 /// and its state.
 pub(super) fn brain_controls() -> impl Scene {
     bsn! {
@@ -69,12 +70,14 @@ pub(super) fn brain_controls() -> impl Scene {
                 on(on_brain_freeze_pressed)
                 --
                 @text_button("Step", RoundedCorners::None)
-                BrainStepButton
+                FrozenBrainButton
                 InteractionDisabled
                 on(on_brain_step_pressed)
                 --
-                @text_button("Halt", RoundedCorners::Right)
-                on(on_brain_halt_pressed)
+                @text_button("Clear", RoundedCorners::Right)
+                FrozenBrainButton
+                InteractionDisabled
+                on(on_brain_clear_pressed)
             ]
             --
             @flex_spacer()
@@ -88,7 +91,7 @@ pub(super) fn brain_controls() -> impl Scene {
 fn on_brain_freeze_pressed(
     _: On<Activate>,
     mut commands: Commands,
-    inspected_characters: Query<(Entity, Has<BrainFrozen>), With<Inspector>>,
+    inspected_characters: Query<(Entity, Has<FreezeBrain>), With<Inspector>>,
 ) {
     for (character, is_frozen) in &inspected_characters {
         set_brain_frozen(&mut commands, character, !is_frozen);
@@ -105,12 +108,12 @@ fn on_brain_step_pressed(
     }
 }
 
-fn on_brain_halt_pressed(
+fn on_brain_clear_pressed(
     _: On<Activate>,
     mut commands: Commands,
     inspected_characters: Query<Entity, With<Inspector>>,
 ) {
     for character in &inspected_characters {
-        halt_brain(&mut commands, character);
+        clear_brain(&mut commands, character);
     }
 }

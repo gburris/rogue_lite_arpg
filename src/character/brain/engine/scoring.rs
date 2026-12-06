@@ -160,8 +160,9 @@ pub struct ConsiderationScoreExplanation<V: BrainVocabulary> {
     pub score: Option<f32>,
 }
 
-/// How one behavior scored, for the debug trace: why it sat out, or its final
-/// score with `momentum` applied (`None` when invalid).
+/// How one behavior scored, for the debug trace: why it sat out, if it did, and its final score
+/// with `momentum` applied (`None` when invalid). A behavior that sat out still gets the score it
+/// would have had, so the trace shows how close it is.
 #[derive(Clone, Debug)]
 pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
     pub skipped: Option<SkipReason>,
@@ -184,14 +185,6 @@ pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
     let is_current = running_behavior_ids.contains(&index);
     let momentum = momentum_multiplier(is_current);
     let skipped = find_skip_reason(definition, index, availability, running_behavior_ids);
-    if skipped.is_some() {
-        return BehaviorScoreExplanation {
-            skipped,
-            score: None,
-            momentum,
-            considerations: Vec::new(),
-        };
-    }
     let considerations: Vec<_> = behavior
         .considerations
         .iter()

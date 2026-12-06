@@ -77,23 +77,25 @@ pub(super) fn defeat_character(commands: &mut Commands, character: Entity, healt
     });
 }
 
-/// Stops a character's brain from deciding, or lets it decide again; see [`BrainFrozen`].
+/// Stops a character's brain from deciding, or lets it decide again; see [`FreezeBrain`].
 pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, frozen: bool) {
     if frozen {
-        commands.entity(character).try_insert(BrainFrozen);
+        commands.entity(character).try_insert(FreezeBrain);
     } else {
-        commands.entity(character).try_remove::<BrainFrozen>();
+        commands.entity(character).try_remove::<FreezeBrain>();
     }
 }
 
-/// Makes a frozen character's brain decide once; see [`BrainStep`].
+/// Makes a frozen character's brain decide once; see [`StepBrain`].
 pub(super) fn step_brain(commands: &mut Commands, character: Entity) {
-    commands.entity(character).try_insert(BrainStep);
+    commands.entity(character).try_insert(StepBrain);
 }
 
-/// Freezes a character's brain and stops its motion; see [`BrainHalt`].
-pub(super) fn halt_brain(commands: &mut Commands, character: Entity) {
-    commands.entity(character).try_insert(BrainHalt);
+/// Empties a frozen character's brain's slots and ends every use the character has under way; see
+/// [`ClearBrain`].
+pub(super) fn clear_brain(commands: &mut Commands, character: Entity) {
+    commands.entity(character).try_insert(ClearBrain);
+    despawn_action_uses(commands, character);
 }
 
 /// Makes a character immune to all damage, or vulnerable again; see [`DevMode`].

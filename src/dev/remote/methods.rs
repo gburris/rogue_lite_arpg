@@ -253,12 +253,12 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
             setup::step_brain,
         )
         .method(
-            "game/halt_brain",
+            "game/clear_brain",
             "{entity}",
-            "Freezes a brain as game/freeze_brain does and stops its character's motion, on the \
-             next frame the game isn't paused. A committed use, such as a swing, keeps running. \
-             `entity` comes from game/snapshot.",
-            setup::halt_brain,
+            "Ends every use the character of a brain frozen by game/freeze_brain has under way at \
+             once, then stops its motion on the next frame the game isn't paused. `entity` comes \
+             from game/snapshot.",
+            setup::clear_brain,
         )
         .method(
             "game/give_item",

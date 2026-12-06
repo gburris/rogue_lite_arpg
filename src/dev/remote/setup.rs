@@ -236,7 +236,7 @@ struct CharacterParams {
 pub(super) fn step_brain(
     In(params): In<Option<Value>>,
     mut commands: Commands,
-    frozen_brains: Query<(), (With<Brain>, With<BrainFrozen>)>,
+    frozen_brains: Query<(), (With<Brain>, With<FreezeBrain>)>,
 ) -> BrpResult {
     let CharacterParams { entity } = parse_params(params)?;
 
@@ -246,15 +246,15 @@ pub(super) fn step_brain(
     Ok(Value::Null)
 }
 
-pub(super) fn halt_brain(
+pub(super) fn clear_brain(
     In(params): In<Option<Value>>,
     mut commands: Commands,
-    brains: Query<(), With<Brain>>,
+    frozen_brains: Query<(), (With<Brain>, With<FreezeBrain>)>,
 ) -> BrpResult {
     let CharacterParams { entity } = parse_params(params)?;
 
-    let character = parse_matching_entity(entity, &brains, "has no brain")?;
-    sandbox::halt_brain(&mut commands, character);
+    let character = parse_matching_entity(entity, &frozen_brains, "has no frozen brain")?;
+    sandbox::clear_brain(&mut commands, character);
 
     Ok(Value::Null)
 }

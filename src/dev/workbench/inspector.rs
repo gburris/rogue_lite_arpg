@@ -14,7 +14,7 @@ use super::hint_list::hint_section;
 use super::selection::SelectedCharacter;
 use super::widgets::{
     Readout, dim_label, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout,
-    set_shown_if_changed, set_text_if_changed, text_button,
+    set_text_if_changed, text_button,
 };
 use crate::dev::sandbox::{defeat_character, set_health, set_mana};
 use crate::prelude::*;
@@ -105,7 +105,8 @@ impl CharacterSlider {
 }
 
 /// The badge in a slot's status line that shows the interrupt tier of the committed behavior
-/// holding the slot, hidden while the slot is empty or its behavior continuously scored.
+/// holding the slot, hidden while the slot is empty or its behavior continuously scored. Hiding
+/// keeps its space, so the status line doesn't shift when a short commit starts or ends.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct CommitBadge {
     status_line: StatusLine,
@@ -207,7 +208,7 @@ pub(super) fn refresh_inspector_status(
     actions: ActionStatus,
     mut readouts: Query<(&StatusLine, &mut Readout)>,
     mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
-    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Node)>,
+    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Visibility)>,
 ) {
     let (character, brain) = *inspected_character;
     let now = virtual_time.elapsed_secs();
@@ -261,7 +262,7 @@ pub(super) fn refresh_inspector_status(
         let age = slot_line(status_line).map_or("", |slot| &slot.age);
         set_text_if_changed(&mut age_text, age);
     }
-    for (badge, mut badge_text, mut badge_node) in &mut commit_badges {
+    for (badge, mut badge_text, mut badge_visibility) in &mut commit_badges {
         let committed_tier = slot_line(badge.status_line).and_then(|slot| slot.committed_tier);
         if let Some(committed_tier) = committed_tier {
             set_text_if_changed(
@@ -269,7 +270,11 @@ pub(super) fn refresh_inspector_status(
                 &format!("committed · tier {committed_tier}"),
             );
         }
-        set_shown_if_changed(&mut badge_node, committed_tier.is_some());
+        badge_visibility.set_if_neq(if committed_tier.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -436,8 +441,8 @@ fn commit_badge(status_line: StatusLine) -> impl Scene {
     bsn! {
         @mono_text(size::EXTRA_SMALL_FONT)
         ~{CommitBadge { status_line }}
+        Visibility::Hidden
         Node {
-            display: Display::None,
             margin: UiRect::left(px(4)),
             padding: UiRect::horizontal(px(4)),
             border: px(1),

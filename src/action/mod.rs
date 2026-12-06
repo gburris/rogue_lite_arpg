@@ -12,6 +12,8 @@ pub mod prelude {
         ActionCommands, ActionFailed, ActionFailure, ActionKey, ActionSource, ActionStatus,
         ActionUseStyle, Attack, RequiredItem,
     };
+    #[cfg(feature = "dev")]
+    pub use super::action_use::despawn_action_uses;
     pub use super::action_use::{
         ActionFinished, ActionGlow, ActionInUseOf, ActionSourceInUse, ActionTookEffect,
         ActionUsePartOf, ActionWindup, StopAction, TimedActionProgress,

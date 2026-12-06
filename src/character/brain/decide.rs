@@ -16,7 +16,7 @@ use crate::prelude::*;
 const COMMIT_TIMEOUT: f32 = 3.0;
 
 /// A behavior that won its slots, with its motion and action copied from the definition. It holds
-/// both while it runs, unless a [`BrainHalt`] takes its motion.
+/// both while it runs.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RunningBehavior {
     pub(super) behavior: usize,
@@ -51,32 +51,32 @@ type DecidingBrains<'world, 'state, Filter = ()> = Query<
     Filter,
 >;
 
-/// The brains that make paced decisions: in dev builds, those without [`BrainFrozen`].
+/// The brains that make paced decisions: in dev builds, those without [`FreezeBrain`].
 #[cfg(feature = "dev")]
-type PacedBrainFilter = Without<BrainFrozen>;
+type PacedBrainFilter = Without<FreezeBrain>;
 #[cfg(not(feature = "dev"))]
 type PacedBrainFilter = ();
 
-/// Dev only: keeps a character's brain from deciding unless a [`BrainStep`] asks it to, so the
+/// Dev only: keeps a character's brain from deciding unless a [`StepBrain`] asks it to, so the
 /// behaviors in its slots keep running. A committed behavior still ends when what it ran finishes,
 /// leaving its slots empty.
 #[cfg(feature = "dev")]
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub struct BrainFrozen;
+pub struct FreezeBrain;
 
-/// Dev only: asks a [`BrainFrozen`] brain for one decision on the next decision phase, after which
+/// Dev only: asks a [`FreezeBrain`] brain for one decision on the next decision phase, after which
 /// the marker is removed. A brain that isn't frozen only loses the marker.
 #[cfg(feature = "dev")]
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub struct BrainStep;
+pub struct StepBrain;
 
-/// Dev only: freezes a brain and empties its motion slot on the next decision phase, so
-/// [`issue_running_motion`] stops the character's motion; see [`Brain::empty_motion_slot`]. The
-/// marker is removed once applied; the [`BrainFrozen`] it requires stays.
+/// Dev only: empties a [`FreezeBrain`] brain's slots on the next decision phase, so
+/// [`issue_running_motion`] stops the character's motion and [`issue_running_action`] its
+/// sustained uses, after which the marker is removed. A brain that isn't frozen only loses the
+/// marker.
 #[cfg(feature = "dev")]
 #[derive(Component, Clone, Copy, Debug, Default)]
-#[require(BrainFrozen)]
-pub struct BrainHalt;
+pub struct ClearBrain;
 
 /// Debug readout of a brain's last decision: one explanation per behavior, in
 /// definition order. Only brains carrying it pay for the explanations.
@@ -149,7 +149,7 @@ pub(super) struct DecisionCommands<'w, 's> {
     queries: DecisionQueries<'w, 's>,
     brains: DecidingBrains<'w, 's>,
     #[cfg(feature = "dev")]
-    frozen_brains: Query<'w, 's, (), With<BrainFrozen>>,
+    frozen_brains: Query<'w, 's, (), With<FreezeBrain>>,
     #[cfg(feature = "dev_tools")]
     decision_stats: ResMut<'w, DecisionStats>,
 }
@@ -220,17 +220,17 @@ pub(super) fn decide_behavior(
     }
 }
 
-/// Applies every [`BrainStep`].
+/// Applies every [`StepBrain`].
 #[cfg(feature = "dev")]
 pub(super) fn step_frozen_brains(
     mut commands: Commands,
     time: Res<Time<Virtual>>,
     queries: DecisionQueries,
-    mut frozen_brains: DecidingBrains<With<BrainFrozen>>,
-    steps: Query<Entity, With<BrainStep>>,
+    mut frozen_brains: DecidingBrains<With<FreezeBrain>>,
+    steps: Query<Entity, With<StepBrain>>,
 ) {
     for character in &steps {
-        commands.entity(character).try_remove::<BrainStep>();
+        commands.entity(character).try_remove::<StepBrain>();
         let Ok((mut brain, components, mut score_trace)) = frozen_brains.get_mut(character) else {
             continue;
         };
@@ -246,15 +246,17 @@ pub(super) fn step_frozen_brains(
     }
 }
 
-/// Applies every [`BrainHalt`].
+/// Applies every [`ClearBrain`].
 #[cfg(feature = "dev")]
-pub(super) fn halt_brains(
+pub(super) fn clear_frozen_brains(
     mut commands: Commands,
-    mut brains: Query<(Entity, &mut Brain), With<BrainHalt>>,
+    mut brains: Query<(Entity, &mut Brain, Has<FreezeBrain>), With<ClearBrain>>,
 ) {
-    for (character, mut brain) in &mut brains {
-        commands.entity(character).try_remove::<BrainHalt>();
-        brain.empty_motion_slot();
+    for (character, mut brain, is_frozen) in &mut brains {
+        commands.entity(character).try_remove::<ClearBrain>();
+        if is_frozen {
+            brain.clear_running_behaviors();
+        }
     }
 }
 

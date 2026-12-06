@@ -32,6 +32,16 @@ impl SkipReason {
             Self::Unavailable => "unavailable",
         }
     }
+
+    /// A word or two of [`Self::label`], for a narrow column in dev views.
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::SlotCommitted => "held",
+            Self::RunningCommitted => "commit",
+            Self::StartRollWaiting => "roll",
+            Self::Unavailable => "n/a",
+        }
+    }
 }
 
 /// Whether a behavior may start now: the game says whether it can run, and the brain whether it

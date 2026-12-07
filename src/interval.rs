@@ -22,10 +22,6 @@ impl Interval {
         self.min
     }
 
-    pub const fn max(self) -> f32 {
-        self.max
-    }
-
     /// The point halfway between `min` and `max`.
     pub fn center(self) -> f32 {
         self.min.midpoint(self.max)

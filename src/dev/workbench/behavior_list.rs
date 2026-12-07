@@ -18,8 +18,11 @@ const SCORE_BAR_WIDTH: Val = Val::Px(64.0);
 /// Room for a score such as "0.42" or a skip reason's short label, so the bars line up.
 const SCORE_VALUE_WIDTH: Val = Val::Px(44.0);
 
-/// Indent of a behavior row's note and considerations, past its chevron.
+/// Indent of a behavior row's detail line and considerations, past its chevron.
 const ROW_DETAIL_INDENT: Val = Val::Px(18.0);
+
+/// Height of a behavior row's detail line, kept whatever it shows so rows never change height.
+const DETAIL_LINE_HEIGHT: Val = Val::Px(16.0);
 
 /// Alpha of the highlight behind a running behavior's row.
 const RUNNING_ROW_ALPHA: f32 = 0.18;
@@ -27,7 +30,7 @@ const RUNNING_ROW_ALPHA: f32 = 0.18;
 /// Alpha of the score bar of a behavior that sat out the decision.
 const SKIPPED_BAR_ALPHA: f32 = 0.35;
 
-/// The rows of the inspector's behavior list, sorted by score.
+/// The rows of the inspector's behavior list, in the order of the brain's definition.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct BehaviorList;
 
@@ -46,7 +49,7 @@ pub(super) struct MomentumBonus;
 pub(super) enum BehaviorRowText {
     Name,
     Score,
-    /// The weakest consideration, while the row is collapsed.
+    /// The weakest consideration, while the row is collapsed and its behavior isn't running.
     Note,
     RunningDuration,
     CommitBadge,
@@ -93,13 +96,12 @@ impl BehaviorRowSummary<'_> {
     }
 }
 
-/// Sorts the rows by score, unscored last. A behavior that sat out keeps its score's place, so the
-/// rows don't reorder each time a committed behavior starts or ends.
+/// Fills each behavior row from the shown decision. Score bars share one scale per brain, so a bar
+/// moves only when its own score does.
 pub(super) fn refresh_behavior_list(
-    mut commands: Commands,
     inspector_decisions: InspectorDecisions,
     frozen_inspected_characters: Query<(), (With<Inspector>, With<FreezeBrain>)>,
-    behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
+    rows: Single<&Children, With<BehaviorList>>,
     children: Query<&Children>,
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
     mut behavior_rows: Query<(&BehaviorRow, &Expansion, &mut BackgroundColor)>,
@@ -107,10 +109,8 @@ pub(super) fn refresh_behavior_list(
     mut momentum_bonuses: Query<&mut Node, (With<MomentumBonus>, Without<BehaviorRowText>)>,
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
-    let (behavior_list, rows) = *behavior_list;
     let shown_decision = inspector_decisions.shown();
-    let behaviors = shown_decision.brain().definition().behaviors;
-    let score_trace = shown_decision.score_trace();
+    let definition = shown_decision.brain().definition();
     let is_frozen = !frozen_inspected_characters.is_empty();
     let decision_age = match shown_decision.age() {
         Some(age) if shown_decision.is_scrubbed() => format!("scrubbed · {age:.1} s ago"),
@@ -121,30 +121,13 @@ pub(super) fn refresh_behavior_list(
     for mut decision_age_text in &mut decision_age_texts {
         set_text_if_changed(&mut decision_age_text, &decision_age);
     }
-    let full_bar_score = find_full_bar_score(score_trace);
-    let mut ranked_rows: Vec<(Entity, f32)> = rows
-        .iter()
-        .filter_map(|row| {
-            let (behavior_row, ..) = behavior_rows.get(row).ok()?;
-            let rank = shown_decision
-                .explanation(behavior_row.index)
-                .map_or(-2.0, |explanation| explanation.score.unwrap_or(-1.0));
-            Some((row, rank))
-        })
-        .collect();
-    ranked_rows.sort_by(|(_, rank), (_, other_rank)| other_rank.total_cmp(rank));
-    let sorted_rows: Vec<Entity> = ranked_rows.into_iter().map(|(row, _)| row).collect();
-    if sorted_rows[..] != rows[..] {
-        commands
-            .entity(behavior_list)
-            .replace_children(&sorted_rows);
-    }
-    for &row in &sorted_rows {
+    let full_bar_score = definition.highest_possible_score();
+    for &row in *rows {
         let Ok((behavior_row, &expansion, mut row_background)) = behavior_rows.get_mut(row) else {
             continue;
         };
         let index = behavior_row.index;
-        let Some(behavior) = behaviors.get(index) else {
+        let Some(behavior) = definition.behaviors.get(index) else {
             continue;
         };
         let summary = BehaviorRowSummary {
@@ -187,19 +170,6 @@ pub(super) fn refresh_behavior_list(
                 text_color.set_if_neq(TextColor(color));
             }
         }
-    }
-}
-
-fn find_full_bar_score(score_trace: Option<&ScoreTrace>) -> f32 {
-    let highest_score = score_trace
-        .into_iter()
-        .flat_map(|score_trace| &score_trace.behavior_explanations)
-        .filter_map(|explanation| explanation.score)
-        .fold(0.0, f32::max);
-    if highest_score > 0.0 {
-        highest_score
-    } else {
-        1.0
     }
 }
 
@@ -291,12 +261,17 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
                 align_items: AlignItems::Center,
                 column_gap: px(4),
                 margin: UiRect::left(ROW_DETAIL_INDENT),
+                height: DETAIL_LINE_HEIGHT,
+                overflow: Overflow::clip(),
             }
             Children [
                 @dim_mono_text(size::EXTRA_SMALL_FONT)
                 ~{BehaviorRowText::RunningDuration}
                 Node {
                     display: Display::None,
+                }
+                TextLayout {
+                    linebreak: LineBreak::NoWrap,
                 }
                 --
                 @mono_text(size::EXTRA_SMALL_FONT)
@@ -308,14 +283,19 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
                     border_radius: BorderRadius::all(px(3)),
                 }
                 BorderColor::all({ORANGE.dim})
+                TextLayout {
+                    linebreak: LineBreak::NoWrap,
+                }
+                --
+                @plain_text(size::EXTRA_SMALL_FONT)
+                ~{BehaviorRowText::Note}
+                Node {
+                    display: Display::None,
+                }
+                TextLayout {
+                    linebreak: LineBreak::NoWrap,
+                }
             ]
-            --
-            @plain_text(size::EXTRA_SMALL_FONT)
-            ~{BehaviorRowText::Note}
-            Node {
-                display: Display::None,
-                margin: UiRect::left(ROW_DETAIL_INDENT),
-            }
             --
             @behavior_row_body(index, consideration_count)
         ]
@@ -380,7 +360,9 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
             Some(_) => (format_trace_value(summary.score()), TextTone::Main.color()),
             None => ("-".to_owned(), TextTone::Main.color()),
         },
-        BehaviorRowText::Note if summary.is_expanded => (String::new(), TextTone::Dim.color()),
+        BehaviorRowText::Note if summary.is_expanded || summary.is_running() => {
+            (String::new(), TextTone::Dim.color())
+        }
         BehaviorRowText::Note => (
             summary
                 .explanation

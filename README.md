@@ -476,12 +476,11 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
 
 - **Layers** shows or hides each debug layer. The Perception layer draws each vision cone and
   location hint, with a line to each hint: solid while tracked, dashed while only believed. The
-  Motion layer draws an arrow in the motion's color for the velocity each character's motion asks
-  for, dashed while its brain re-scores the motion and solid while it is committed, and a white
-  one for the velocity it moves at. It also draws where the motion is going: an
-  orbit's circle, a dash's, walk's or return home's end, or a swoop's curve. The Ranges layer
-  rings each character at the reach of each of its action and motion sources, and draws each home
-  area and its arrival radius.
+  Motion layer draws a gray arrow for the velocity each character's motion asks for, dashed while
+  its brain re-scores the motion and solid while it is committed, and a white one for the velocity
+  it moves at. It also draws in gray where the motion is going: an orbit's circle, a dash's,
+  walk's or return home's end, or a swoop's curve. The Ranges layer rings each character at the
+  reach of each of its action and motion sources, and draws each home area and its arrival radius.
 - **Spawn** picks an enemy kind. While one is picked, clicking the world places that enemy, and
   holding the button keeps placing more under the mouse.
 - **Player** has an Invincible checkbox that makes the player immune to damage.

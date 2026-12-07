@@ -27,6 +27,10 @@ const TAG_Z_INDEX: i32 = i32::MAX - 100;
 /// Above the other tags, so the selected character's tag is never covered.
 const SELECTED_TAG_Z_INDEX: i32 = TAG_Z_INDEX + 1;
 
+/// Room for the longest motion name and a three-digit distance, so a tag keeps its width as its
+/// motion changes.
+const TAG_MIN_WIDTH: Val = Val::Px(160.0);
+
 /// The least room a tag keeps from the window's edges, in logical pixels.
 const TAG_WINDOW_MARGIN: f32 = 4.0;
 
@@ -199,6 +203,7 @@ fn character_tag(character: Entity) -> impl Scene {
             position_type: PositionType::Absolute,
             left: px(0),
             top: px(0),
+            min_width: TAG_MIN_WIDTH,
             flex_direction: FlexDirection::Column,
             row_gap: px(3),
             padding: UiRect::axes(px(6), px(3)),

@@ -30,7 +30,7 @@ impl WorkbenchColor {
     }
 }
 
-/// The color that marks `motion` in the tags, Motion and Ranges layers and timeline. The hues keep
+/// The color that marks `motion` in the tags, the Ranges layer and the timeline. The hues keep
 /// at least 30 degrees from red hints, amber awareness, green sight and the blue selection, which
 /// leaves room for only eight, one per motion of the mage, who has the most. A motion of another
 /// character shares the hue of the mage's motion closest to it in intent.

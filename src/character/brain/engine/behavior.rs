@@ -3,6 +3,8 @@
 use std::fmt::Debug;
 
 use super::Consideration;
+#[cfg(feature = "dev")]
+use super::assignment::MOMENTUM;
 
 /// Most behaviors one brain definition may list, so scoring needs no allocation.
 pub(super) const MAX_BEHAVIORS: usize = 16;
@@ -117,6 +119,20 @@ impl CommitPolicy {
 #[derive(Debug)]
 pub struct BrainDefinition<V: BrainVocabulary> {
     pub behaviors: &'static [Behavior<V>],
+}
+
+impl<V: BrainVocabulary> BrainDefinition<V> {
+    /// The highest score any of this brain's behaviors can reach: the largest weight, with
+    /// momentum applied.
+    #[cfg(feature = "dev")]
+    pub fn highest_possible_score(&self) -> f32 {
+        let highest_weight = self
+            .behaviors
+            .iter()
+            .map(|behavior| behavior.weight)
+            .fold(0.0, f32::max);
+        highest_weight * MOMENTUM
+    }
 }
 
 /// Rejects brains that compile but cannot behave. Intervals and thresholds

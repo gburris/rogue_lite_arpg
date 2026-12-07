@@ -67,7 +67,7 @@ fn draw_home_areas(
     }
 }
 
-/// Draws the velocity the running motion asks for, in its color, over the real one in white.
+/// Draws the velocity the running motion asks for in gray, under the real one in white.
 fn draw_motion_arrows(
     mut gizmos: Gizmos<MotionGizmos>,
     mut uncommitted_motion_gizmos: Gizmos<UncommittedMotionGizmos>,
@@ -85,17 +85,12 @@ fn draw_motion_arrows(
     for (character, transform, brain, kinematics, linear_velocity, running_motion) in &characters {
         let emphasis = selection.emphasis(character);
         let origin = transform.translation.xy();
-        let end = origin + linear_velocity.0 * ARROW_SECONDS;
-        if end != origin {
-            gizmos.arrow_2d(origin, end, fade(Color::WHITE, emphasis));
-        }
         let requested_velocity = running_motion
             .and_then(|running_motion| steerings.get(running_motion.get()).ok())
             .and_then(Steering::requested_velocity);
         if let Some(requested_velocity) = requested_velocity {
-            let color = brain.motion().map_or(GRAY, motion_color);
             let end = origin + requested_velocity * kinematics.max_speed * ARROW_SECONDS;
-            let color = fade(color.bright, emphasis);
+            let color = fade(GRAY.base, emphasis);
             if brain
                 .motion_behavior()
                 .is_some_and(|running| running.is_committed)
@@ -105,23 +100,24 @@ fn draw_motion_arrows(
                 uncommitted_motion_gizmos.arrow_2d(origin, end, color);
             }
         }
+        let end = origin + linear_velocity.0 * ARROW_SECONDS;
+        if end != origin {
+            gizmos.arrow_2d(origin, end, fade(Color::WHITE, emphasis));
+        }
     }
 }
 
 fn draw_motion_paths(
     mut gizmos: Gizmos<MotionGizmos>,
-    characters: Query<(Entity, &Transform, &Brain)>,
+    characters: Query<(Entity, &Transform), With<Brain>>,
     motion_paths: MotionPaths,
     selection: Selection,
 ) {
-    for (character, transform, brain) in &characters {
+    for (character, transform) in &characters {
         let Some(motion_path) = motion_paths.find_path(character) else {
             continue;
         };
-        let color = fade(
-            brain.motion().map_or(GRAY, motion_color).base,
-            selection.emphasis(character),
-        );
+        let color = fade(GRAY.base, selection.emphasis(character));
         let origin = transform.translation.xy();
         match motion_path {
             MotionPath::Orbit { center, radius } => {

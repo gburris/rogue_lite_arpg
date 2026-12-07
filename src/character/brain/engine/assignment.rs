@@ -6,7 +6,7 @@ use super::scoring::score_behavior;
 
 /// Score multiplier a behavior keeps over challengers while it holds a slot, so
 /// a near-tie does not flip the character back and forth between ticks.
-const MOMENTUM: f32 = 1.25;
+pub(super) const MOMENTUM: f32 = 1.25;
 
 /// Why a behavior sits out a decision unscored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

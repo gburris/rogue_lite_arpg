@@ -17,41 +17,35 @@ const PATH_END_RADIUS: f32 = 4.0;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct MotionGizmos;
 
-/// The gizmo group of the Reach layer.
+/// The gizmo group of the Ranges layer.
 #[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct ReachGizmos;
-
-/// The gizmo group of the Home layer.
-#[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct HomeGizmos;
+pub(super) struct RangeGizmos;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_gizmo_group::<MotionGizmos>()
-        .init_gizmo_group::<ReachGizmos>()
-        .init_gizmo_group::<HomeGizmos>()
+        .init_gizmo_group::<RangeGizmos>()
         .add_systems(
             Update,
             (
                 (draw_motion_paths, draw_motion_arrows)
                     .chain()
                     .run_if(layer_is_shown(DebugLayer::Motion)),
-                draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
-                draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
+                (draw_reach_rings, draw_home_areas).run_if(layer_is_shown(DebugLayer::Ranges)),
             )
                 .in_set(InGameSystems::HudOverlay),
         );
 }
 
 /// Draws each character's home area and, inside it, the radius that counts as arrived, in the
-/// return home motion's color, with a line home while that motion runs.
+/// return home motion's color.
 fn draw_home_areas(
-    mut gizmos: Gizmos<HomeGizmos>,
-    characters: Query<(Entity, &Transform, &Home, &Brain)>,
+    mut gizmos: Gizmos<RangeGizmos>,
+    characters: Query<(Entity, &Home)>,
     home_areas: Query<(&Transform, &HomeArea)>,
     selection: Selection,
 ) {
     let color = motion_color(MotionKey::ReturnToHome);
-    for (character, transform, home, brain) in &characters {
+    for (character, home) in &characters {
         let Ok((home_transform, home_area)) = home_areas.get(home.get()) else {
             continue;
         };
@@ -67,13 +61,6 @@ fn draw_home_areas(
                 fade(color.base, emphasis),
             )
             .resolution(CIRCLE_RESOLUTION);
-        if brain.motion() == Some(MotionKey::ReturnToHome) {
-            gizmos.line_2d(
-                transform.translation.xy(),
-                center,
-                fade(color.bright, emphasis),
-            );
-        }
     }
 }
 
@@ -112,8 +99,8 @@ fn draw_motion_arrows(
 }
 
 /// Draws where each character's running motion is taking it, in the motion's color: an orbit's
-/// circle around its target at the distance it holds, a dash's or walk's line to where it ends,
-/// and a swoop's curve.
+/// circle around its target at the distance it holds, a dash's, walk's or return home's line to
+/// where it ends, and a swoop's curve.
 fn draw_motion_paths(
     mut gizmos: Gizmos<MotionGizmos>,
     characters: Query<(Entity, &Transform, &Brain)>,
@@ -135,7 +122,9 @@ fn draw_motion_paths(
                     .circle_2d(center, radius, color)
                     .resolution(CIRCLE_RESOLUTION);
             }
-            MotionPath::Dash { end_point } | MotionPath::Wander { end_point } => {
+            MotionPath::Dash { end_point }
+            | MotionPath::Wander { end_point }
+            | MotionPath::ReturnToHome { end_point } => {
                 gizmos.line_2d(origin, end_point, color);
                 gizmos.circle_2d(end_point, PATH_END_RADIUS, color);
             }
@@ -149,7 +138,7 @@ fn draw_motion_paths(
 /// Draws, around each character with a brain, a ring at the reach of each of its action and
 /// motion sources. Action rings are gray and motion rings take their motion's color.
 fn draw_reach_rings(
-    mut gizmos: Gizmos<ReachGizmos>,
+    mut gizmos: Gizmos<RangeGizmos>,
     characters: Query<(Entity, &Transform, Option<&MotionSources>), With<Brain>>,
     motion_sources: Query<(&MotionKey, &Reach)>,
     actions: ActionStatus,

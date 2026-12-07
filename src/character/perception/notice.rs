@@ -72,12 +72,6 @@ impl SightRay {
     pub fn range(&self) -> f32 {
         self.range
     }
-
-    /// Where the ray starts, relative to the character.
-    #[cfg(feature = "dev")]
-    pub fn origin(&self) -> Vec2 {
-        self.origin
-    }
 }
 
 /// The entity this one watches for, to notice once sighted.

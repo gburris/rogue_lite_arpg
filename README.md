@@ -466,7 +466,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F5 | Dev | Pauses or resumes game time |
 | F7 | Dev | When paused, runs one frame of exactly one fixed step |
 | `` ` `` | Dev | Opens or closes the workbench (see below) |
-| 1–7 | Dev, workbench open | Shows or hides the Sight, Hints, Motion, Reach, Home, Activity and Physics layers, which stay drawn while the workbench is closed. |
+| 1–5 | Dev, workbench open | Shows or hides the Perception, Motion, Ranges, Activity and Physics layers, which stay drawn while the workbench is closed. |
 | Delete | Dev, workbench open | Despawns the selected character |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent
@@ -474,12 +474,13 @@ average and slower than 60 fps.
 
 The workbench has a top bar of time controls and the `game/ai/...` counts, and these panels:
 
-- **Layers** shows or hides each debug layer. The Motion layer draws an arrow in the motion's
-  color for the velocity each character's motion asks for, and a white one for the velocity it
-  moves at. It also draws where the motion is going: an orbit's circle, a dash's or walk's end,
-  or a swoop's curve. The Reach layer rings each character at the reach of each of its action and
-  motion sources. The Home layer draws each home area and its arrival radius, with a line home while a
-  character returns.
+- **Layers** shows or hides each debug layer. The Perception layer draws each vision cone and
+  location hint, with a line to each hint: solid while tracked, dashed while only believed. The
+  Motion layer draws an arrow in the motion's color for the velocity each character's motion asks
+  for, and a white one for the velocity it moves at. It also draws where the motion is going: an
+  orbit's circle, a dash's, walk's or return home's end, or a swoop's curve. The Ranges layer
+  rings each character at the reach of each of its action and motion sources, and draws each home
+  area and its arrival radius.
 - **Spawn** picks an enemy kind. While one is picked, clicking the world places that enemy, and
   holding the button keeps placing more under the mouse.
 - **Player** has an Invincible checkbox that makes the player immune to damage.

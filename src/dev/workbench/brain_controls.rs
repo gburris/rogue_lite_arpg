@@ -1,5 +1,4 @@
-use bevy::feathers::constants::size;
-use bevy::feathers::containers::{flex_spacer, pane_header};
+use bevy::feathers::containers::pane_header;
 use bevy::feathers::controls::ButtonVariant;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
@@ -7,7 +6,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::inspector::Inspector;
-use super::widgets::{Readout, readout, segmented_buttons, set_marker_if_changed, text_button};
+use super::widgets::{segmented_buttons, set_marker_if_changed, text_button};
 use crate::dev::sandbox::{clear_brain, set_brain_frozen, step_brain};
 use crate::prelude::*;
 
@@ -20,18 +19,13 @@ pub(super) struct BrainFreezeButton;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct FrozenBrainButton;
 
-/// The inspector's readout of whether the inspected character's brain decides or is frozen.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct BrainStateReadout;
-
-/// Shows on the brain controls whether the inspected brain is frozen: Freeze is highlighted, Step
-/// and Clear are enabled, and the readout says "frozen".
+/// Shows on the brain controls whether the inspected brain is frozen: Freeze is highlighted, and
+/// Step and Clear are enabled.
 pub(super) fn refresh_brain_controls(
     mut commands: Commands,
     inspected_character: Single<Has<FreezeBrain>, With<Inspector>>,
     mut freeze_buttons: Query<&mut ButtonVariant, With<BrainFreezeButton>>,
     frozen_brain_buttons: Query<(Entity, Has<InteractionDisabled>), With<FrozenBrainButton>>,
-    mut state_readouts: Query<&mut Readout, With<BrainStateReadout>>,
 ) {
     let is_frozen = *inspected_character;
     for mut variant in &mut freeze_buttons {
@@ -45,16 +39,9 @@ pub(super) fn refresh_brain_controls(
             (!is_frozen).then_some(InteractionDisabled),
         );
     }
-    let state = if is_frozen { "frozen" } else { "deciding" };
-    for mut state_readout in &mut state_readouts {
-        state_readout.set_if_neq(Readout {
-            value: state.to_owned(),
-        });
-    }
 }
 
-/// The inspector's second header row: Freeze, Step and Clear for the inspected character's brain,
-/// and its state.
+/// The inspector's second header row: Freeze, Step and Clear for the inspected character's brain.
 pub(super) fn brain_controls() -> impl Scene {
     bsn! {
         @pane_header()
@@ -78,11 +65,6 @@ pub(super) fn brain_controls() -> impl Scene {
                 InteractionDisabled
                 on(on_frozen_brain_button_pressed(clear_brain))
             ]
-            --
-            @flex_spacer()
-            --
-            @readout("brain", size::SMALL_FONT, Val::Auto)
-            BrainStateReadout
         ]
     }
 }

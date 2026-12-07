@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
 use super::layers::{DebugLayer, layer_is_shown};
-use super::motion_gizmos::{HomeGizmos, MotionGizmos, ReachGizmos};
+use super::motion_gizmos::{MotionGizmos, RangeGizmos};
 use super::selection::Selection;
 use crate::prelude::*;
 
@@ -55,16 +55,13 @@ struct DashPattern {
     dash_share: f32,
 }
 
-/// The gizmo group of the Sight layer.
+/// The solid gizmo group of the Perception layer: vision cones, hint markers and the lines to
+/// tracked hints.
 #[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct SightGizmos;
+pub(super) struct PerceptionGizmos;
 
-/// The solid gizmo group of the Hints layer: the hint markers.
-#[derive(GizmoConfigGroup, Default, Reflect)]
-pub(super) struct HintGizmos;
-
-/// The dashed gizmo group of the Hints layer: lines to and from untracked hints. Dashed means
-/// believed, solid means seen.
+/// The dashed gizmo group of the Perception layer: lines to and from untracked hints. Dashed means
+/// believed, solid means tracked.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 
@@ -78,8 +75,7 @@ pub(super) struct ActivityRingGizmos;
 pub(super) struct SelectionGizmos;
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_gizmo_group::<SightGizmos>()
-        .init_gizmo_group::<HintGizmos>()
+    app.init_gizmo_group::<PerceptionGizmos>()
         .init_gizmo_group::<UntrackedHintGizmos>()
         .init_gizmo_group::<ActivityRingGizmos>()
         .init_gizmo_group::<SelectionGizmos>()
@@ -87,8 +83,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
-                draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
+                (draw_vision_cones, draw_hints).run_if(layer_is_shown(DebugLayer::Perception)),
                 draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
             )
                 .in_set(InGameSystems::HudOverlay),
@@ -99,14 +94,12 @@ pub(super) fn plugin(app: &mut App) {
 /// wider line and the physics layer its palette, and hides the layers' groups until the game shows
 /// them.
 fn style_gizmo_groups(mut config_store: ResMut<GizmoConfigStore>) {
-    style_gizmo_group::<SightGizmos>(&mut config_store, GizmoLineStyle::Solid);
-    style_gizmo_group::<HintGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    style_gizmo_group::<PerceptionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<UntrackedHintGizmos>(&mut config_store, UNTRACKED_HINT_LINE_STYLE);
     style_gizmo_group::<ActivityRingGizmos>(&mut config_store, GizmoLineStyle::Solid);
     config_store.config_mut::<ActivityRingGizmos>().0.line.width = ACTIVITY_RING_LINE_WIDTH;
     style_gizmo_group::<MotionGizmos>(&mut config_store, GizmoLineStyle::Solid);
-    style_gizmo_group::<HomeGizmos>(&mut config_store, GizmoLineStyle::Solid);
-    style_gizmo_group::<ReachGizmos>(&mut config_store, GizmoLineStyle::Solid);
+    style_gizmo_group::<RangeGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<SelectionGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<PhysicsGizmos>(&mut config_store, GizmoLineStyle::Solid);
     style_gizmo_group::<CameraGizmos>(&mut config_store, GizmoLineStyle::Solid);
@@ -164,14 +157,12 @@ pub(super) fn animate_untracked_hint_dashes(
 }
 
 /// Draws each vision cone and notice distance faintly in the color of its character's
-/// [`Awareness`], and a bright sight ray to the feet of each hint's subject: green while in sight
-/// and red while blocked.
+/// [`Awareness`].
 ///
 /// [`Awareness`]: super::colors::Awareness
-fn draw_sight(
-    mut gizmos: Gizmos<SightGizmos>,
+fn draw_vision_cones(
+    mut gizmos: Gizmos<PerceptionGizmos>,
     characters: Query<(Entity, &Transform, &Vision, &VisionCone, &SightRay)>,
-    subjects: Query<&Transform>,
     known_targets: KnownTargets,
     selection: Selection,
 ) {
@@ -195,17 +186,6 @@ fn draw_sight(
                 fade(cone_color.dim, emphasis),
             )
             .resolution(CIRCLE_RESOLUTION);
-        for hint in known_targets.hints(character) {
-            let Ok(subject_transform) = subjects.get(hint.subject()) else {
-                continue;
-            };
-            let ray_color = if hint.is_in_sight() { GREEN } else { RED };
-            gizmos.line_2d(
-                origin + sight_ray.origin(),
-                feet_position(subject_transform.translation.xy()),
-                fade(ray_color.bright, emphasis),
-            );
-        }
     }
 }
 
@@ -229,12 +209,13 @@ fn cone_outline(
         .chain((0..=middle).map(arc_point))
 }
 
-/// Draws every location hint as a ring on the ground at its believed feet. A tracked hint is a
-/// solid ring. An untracked one is a ring of slowly turning dashes that drop away as it runs down,
-/// with dashed lines from its character's feet and to its subject's real feet. A hint kept tracked
-/// by a recent hit gets a jagged outer ring.
+/// Draws every location hint as a ring on the ground at its believed feet, with a line from its
+/// character's feet. A tracked hint is a solid ring with a solid line, green while in sight and red
+/// while blocked. An untracked one is a ring of slowly turning dashes that drop away as it runs
+/// down, with dashed lines from its character's feet and to its subject's real feet. A hint kept
+/// tracked by a recent hit gets a jagged outer ring.
 fn draw_hints(
-    mut gizmos: Gizmos<HintGizmos>,
+    mut gizmos: Gizmos<PerceptionGizmos>,
     mut untracked_hint_gizmos: Gizmos<UntrackedHintGizmos>,
     characters: Query<(Entity, &Transform), With<VisionCone>>,
     subjects: Query<&Transform>,
@@ -270,6 +251,8 @@ fn draw_hints(
                 gizmos
                     .ellipse_2d(hint_feet, HINT_RING_HALF_SIZE, fade(RED.bright, emphasis))
                     .resolution(CIRCLE_RESOLUTION);
+                let line_color = if hint.is_in_sight() { GREEN } else { RED };
+                gizmos.line_2d(character_feet, hint_feet, fade(line_color.bright, emphasis));
             }
             if hint.is_recently_hit() {
                 let spike_points = (0..=2 * HIT_RING_SPIKES).map(|point| {
@@ -290,7 +273,7 @@ fn draw_hints(
 /// A ring of dashes turning with `elapsed_seconds`, covering only `fraction_remaining` of the
 /// ring, so its last dash shrinks and the ring empties as the hint runs down.
 fn draw_untracked_hint_ring(
-    gizmos: &mut Gizmos<HintGizmos>,
+    gizmos: &mut Gizmos<PerceptionGizmos>,
     center: Vec2,
     fraction_remaining: f32,
     elapsed_seconds: f32,

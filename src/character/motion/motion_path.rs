@@ -3,9 +3,10 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::dash::DashProgress;
+use super::home_area::ReturnToHomeProgress;
 use super::orbit::OrbitProgress;
 use super::swoop::SwoopProgress;
-use super::{Orbit, RunningMotion, SteeringMotionOf, Wander, WanderProgress};
+use super::{Home, Orbit, RunningMotion, SteeringMotionOf, Wander, WanderProgress};
 use crate::prelude::*;
 
 /// Points [`MotionPaths`] samples along a swoop's curve.
@@ -22,6 +23,8 @@ pub enum MotionPath {
     Swoop { points: Vec<Vec2> },
     /// Walking to `end_point`.
     Wander { end_point: Vec2 },
+    /// Walking straight back to `end_point`, the center of the character's home.
+    ReturnToHome { end_point: Vec2 },
 }
 
 /// The parts of a running motion that say where it is going.
@@ -32,6 +35,7 @@ struct RunningMotionPathData {
     dash_progress: Option<&'static DashProgress>,
     swoop_progress: Option<&'static SwoopProgress>,
     wander: Option<(&'static Wander, &'static WanderProgress)>,
+    is_returning_home: Has<ReturnToHomeProgress>,
 }
 
 /// Reports where each character's running motion is taking it; see [`MotionPath`].
@@ -40,6 +44,7 @@ pub struct MotionPaths<'w, 's> {
     virtual_time: Res<'w, Time<Virtual>>,
     characters: Query<'w, 's, (&'static Kinematics, &'static RunningMotion)>,
     running_motions: Query<'w, 's, RunningMotionPathData>,
+    homes: Query<'w, 's, &'static Home>,
     transforms: Query<'w, 's, &'static Transform>,
 }
 
@@ -65,6 +70,12 @@ impl MotionPaths<'_, '_> {
         if let Some(swoop_progress) = running.swoop_progress {
             return Some(MotionPath::Swoop {
                 points: swoop_progress.sample_path(SWOOP_PATH_POINTS)?,
+            });
+        }
+        if running.is_returning_home {
+            let home = self.homes.get(character).ok()?;
+            return Some(MotionPath::ReturnToHome {
+                end_point: self.transforms.get(home.get()).ok()?.translation.xy(),
             });
         }
         let (wander, wander_progress) = running.wander?;

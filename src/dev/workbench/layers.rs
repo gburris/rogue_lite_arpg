@@ -5,30 +5,26 @@ use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
-use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
-use super::motion_gizmos::{HomeGizmos, MotionGizmos, ReachGizmos};
+use super::gizmos::{ActivityRingGizmos, PerceptionGizmos, UntrackedHintGizmos};
+use super::motion_gizmos::{MotionGizmos, RangeGizmos};
 use super::widgets::{key_hint_checkbox, key_name, set_marker_if_changed};
 use crate::prelude::*;
 
 /// A group of world drawing that the workbench shows or hides as one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
 pub(super) enum DebugLayer {
-    Sight,
-    Hints,
+    Perception,
     Motion,
-    Reach,
-    Home,
+    Ranges,
     Activity,
     Physics,
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 7] = [
-        Self::Sight,
-        Self::Hints,
+    pub(super) const ALL: [Self; 5] = [
+        Self::Perception,
         Self::Motion,
-        Self::Reach,
-        Self::Home,
+        Self::Ranges,
         Self::Activity,
         Self::Physics,
     ];
@@ -36,23 +32,19 @@ impl DebugLayer {
     /// The number key that shows or hides this layer while the workbench is open.
     fn key(self) -> KeyCode {
         match self {
-            Self::Sight => KeyCode::Digit1,
-            Self::Hints => KeyCode::Digit2,
-            Self::Motion => KeyCode::Digit3,
-            Self::Reach => KeyCode::Digit4,
-            Self::Home => KeyCode::Digit5,
-            Self::Activity => KeyCode::Digit6,
-            Self::Physics => KeyCode::Digit7,
+            Self::Perception => KeyCode::Digit1,
+            Self::Motion => KeyCode::Digit2,
+            Self::Ranges => KeyCode::Digit3,
+            Self::Activity => KeyCode::Digit4,
+            Self::Physics => KeyCode::Digit5,
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Self::Sight => "Sight",
-            Self::Hints => "Hints",
+            Self::Perception => "Perception",
             Self::Motion => "Motion",
-            Self::Reach => "Reach",
-            Self::Home => "Home",
+            Self::Ranges => "Ranges",
             Self::Activity => "Activity",
             Self::Physics => "Physics",
         }
@@ -62,14 +54,12 @@ impl DebugLayer {
     /// rings are gizmos.
     pub(super) fn set_gizmos_enabled(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
-            Self::Sight => config_store.config_mut::<SightGizmos>().0.enabled = enabled,
-            Self::Hints => {
-                config_store.config_mut::<HintGizmos>().0.enabled = enabled;
+            Self::Perception => {
+                config_store.config_mut::<PerceptionGizmos>().0.enabled = enabled;
                 config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
             Self::Motion => config_store.config_mut::<MotionGizmos>().0.enabled = enabled,
-            Self::Reach => config_store.config_mut::<ReachGizmos>().0.enabled = enabled,
-            Self::Home => config_store.config_mut::<HomeGizmos>().0.enabled = enabled,
+            Self::Ranges => config_store.config_mut::<RangeGizmos>().0.enabled = enabled,
             Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
@@ -79,12 +69,10 @@ impl DebugLayer {
     }
 }
 
-const _: () = match DebugLayer::Sight {
-    DebugLayer::Sight
-    | DebugLayer::Hints
+const _: () = match DebugLayer::Perception {
+    DebugLayer::Perception
     | DebugLayer::Motion
-    | DebugLayer::Reach
-    | DebugLayer::Home
+    | DebugLayer::Ranges
     | DebugLayer::Activity
     | DebugLayer::Physics => {}
 };

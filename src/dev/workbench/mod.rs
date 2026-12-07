@@ -70,7 +70,8 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     layers::toggle_layers_by_key.run_if(any_with_component::<Workbench>),
                     layers::enable_shown_layer_gizmos,
-                    gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
+                    gizmos::animate_untracked_hint_dashes
+                        .run_if(layer_is_shown(DebugLayer::Perception)),
                 )
                     .chain(),
                 (
@@ -117,7 +118,6 @@ pub(super) fn plugin(app: &mut App) {
                     .in_set(InGameSystems::HudOverlay),
                 (
                     top_bar::refresh_top_bar_readouts,
-                    inspector::refresh_inspector_status,
                     brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
                     consideration_row::refresh_consideration_rows,

@@ -9,12 +9,9 @@ use bevy::ui_widgets::{Activate, SliderPrecision, SliderRange, SliderValue, Valu
 
 use super::behavior_list::behavior_section;
 use super::brain_controls::brain_controls;
-use super::colors::{ORANGE, awareness_dot};
+use super::colors::awareness_dot;
 use super::hint_list::hint_section;
-use super::widgets::{
-    Readout, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout, row_name,
-    set_text_if_changed, text_button,
-};
+use super::widgets::{mono_font, on_workbench_control_clicked, row_name, text_button};
 use crate::dev::sandbox::{
     SelectedCharacter, defeat_character, select_character, set_health, set_mana,
 };
@@ -22,7 +19,7 @@ use crate::prelude::*;
 
 const INSPECTOR_WIDTH: Val = Val::Px(300.0);
 
-/// Width of the name column in the inspector's slider and status rows.
+/// Width of the name column in the inspector's slider rows.
 const ROW_NAME_WIDTH: Val = Val::Px(52.0);
 
 /// Lowest health the health slider sets, so dragging it can't defeat the character by accident;
@@ -73,14 +70,6 @@ impl CharacterNameDataItem<'_, '_> {
     }
 }
 
-/// Marks the parts of a slot's status line in the inspector: its [`Readout`], and the text saying
-/// how long the slot has held its behavior.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum StatusLine {
-    Motion,
-    Action,
-}
-
 /// An inspector slider that shows the inspected character's health or mana, and sets it when
 /// dragged.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,22 +92,6 @@ impl CharacterSlider {
             Self::Mana => 0.0,
         }
     }
-}
-
-/// The badge in a slot's status line that shows the interrupt tier of the committed behavior
-/// holding the slot, hidden while the slot is empty or its behavior continuously scored. It keeps
-/// its space while hidden, so the status line doesn't shift as committed behaviors start and end.
-#[derive(Component, Clone, Copy, Debug)]
-pub(super) struct CommitBadge {
-    status_line: StatusLine,
-}
-
-/// What a slot's status line shows of the behavior holding it.
-#[derive(Clone, Debug)]
-struct SlotSummary {
-    name: String,
-    age: String,
-    committed_tier: Option<u8>,
 }
 
 /// Shows the inspector for the selected character, replacing the one of a character no longer
@@ -197,84 +170,6 @@ pub(super) fn match_character_sliders_to_inspected_character(
         if *value != shown_value {
             commands.entity(slider).try_insert(shown_value);
         }
-    }
-}
-
-/// Refreshes the inspector's status lines: what each slot holds and for how long, and the
-/// interrupt tier of a committed slot.
-pub(super) fn refresh_inspector_status(
-    virtual_time: Res<Time<Virtual>>,
-    inspected_character: Single<(Entity, &Brain), With<Inspector>>,
-    actions: ActionStatus,
-    mut readouts: Query<(&StatusLine, &mut Readout)>,
-    mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
-    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Visibility)>,
-) {
-    let (character, brain) = *inspected_character;
-    let now = virtual_time.elapsed_secs();
-    let mut motion_line = None;
-    let mut action_line = None;
-    for (behavior_name, started_at) in brain.running_behavior_starts() {
-        let Some(behavior) = brain
-            .definition()
-            .behaviors
-            .iter()
-            .find(|behavior| behavior.name == behavior_name)
-        else {
-            continue;
-        };
-        let age = format!("{:.1} s", now - started_at);
-        let committed_tier = behavior
-            .commit
-            .is_committed()
-            .then(|| behavior.commit.interrupt_tier());
-        if let Some(motion) = behavior.motion {
-            motion_line = Some(SlotSummary {
-                name: motion.name().to_owned(),
-                age: age.clone(),
-                committed_tier,
-            });
-        }
-        if let Some(action) = behavior.action {
-            let action_name = match action.key() {
-                Some(action_key) if actions.is_using(character, action_key) => {
-                    format!("{action_key} (in use)")
-                }
-                Some(action_key) => action_key.to_string(),
-                None => "Idle".to_owned(),
-            };
-            action_line = Some(SlotSummary {
-                name: action_name,
-                age,
-                committed_tier,
-            });
-        }
-    }
-    let slot_line = |status_line: StatusLine| match status_line {
-        StatusLine::Motion => motion_line.as_ref(),
-        StatusLine::Action => action_line.as_ref(),
-    };
-    for (&status_line, mut readout) in &mut readouts {
-        let value = slot_line(status_line).map_or_else(|| "-".to_owned(), |slot| slot.name.clone());
-        readout.set_if_neq(Readout { value });
-    }
-    for (&status_line, mut age_text) in &mut age_texts {
-        let age = slot_line(status_line).map_or("", |slot| &slot.age);
-        set_text_if_changed(&mut age_text, age);
-    }
-    for (badge, mut badge_text, mut badge_visibility) in &mut commit_badges {
-        let committed_tier = slot_line(badge.status_line).and_then(|slot| slot.committed_tier);
-        if let Some(committed_tier) = committed_tier {
-            set_text_if_changed(
-                &mut badge_text,
-                &format!("committed · tier {committed_tier}"),
-            );
-        }
-        badge_visibility.set_if_neq(if committed_tier.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
     }
 }
 
@@ -373,16 +268,6 @@ fn inspector_panel(
                     {mana_slider}
                 ]
                 --
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(2),
-                }
-                Children [
-                    @slot_readout("motion", StatusLine::Motion)
-                    --
-                    @slot_readout("action", StatusLine::Action)
-                ]
-                --
                 @behavior_section(brain_definition)
                 --
                 @hint_section()
@@ -408,38 +293,5 @@ fn character_slider(character_slider: CharacterSlider) -> impl Scene {
             on(on_character_slider_changed)
             on(on_workbench_control_clicked)
         ]
-    }
-}
-
-/// A slot's readout with its [`CommitBadge`], and on the right how long the slot has held its
-/// behavior.
-fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
-    bsn! {
-        @readout(name, size::SMALL_FONT, ROW_NAME_WIDTH)
-        ~{status_line}
-        Children [
-            @commit_badge(status_line)
-            --
-            @flex_spacer()
-            --
-            @dim_mono_text(size::EXTRA_SMALL_FONT)
-            ~{status_line}
-        ]
-    }
-}
-
-fn commit_badge(status_line: StatusLine) -> impl Scene {
-    bsn! {
-        @mono_text(size::EXTRA_SMALL_FONT)
-        ~{CommitBadge { status_line }}
-        Visibility::Hidden
-        Node {
-            margin: UiRect::left(px(4)),
-            padding: UiRect::horizontal(px(4)),
-            border: px(1),
-            border_radius: BorderRadius::all(px(3)),
-        }
-        BorderColor::all({ORANGE.dim})
-        TextColor({ORANGE.bright})
     }
 }

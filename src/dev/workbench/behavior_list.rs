@@ -55,13 +55,21 @@ pub(super) enum BehaviorRowText {
     SkipReason,
     /// The bonus a running behavior's score gets, in its expanded body.
     Momentum,
+    /// How long a running behavior has run.
+    RunningDuration,
+    /// The interrupt tier of a running committed behavior.
+    CommitBadge,
 }
 
 impl BehaviorRowText {
     fn hides_when_empty(self) -> bool {
         match self {
             Self::Name | Self::Score => false,
-            Self::Note | Self::SkipReason | Self::Momentum => true,
+            Self::Note
+            | Self::SkipReason
+            | Self::Momentum
+            | Self::RunningDuration
+            | Self::CommitBadge => true,
         }
     }
 }
@@ -77,6 +85,7 @@ pub(super) struct ShownDecision<'w, 's> {
     inspected_character:
         Single<'w, 's, (&'static Brain, Option<&'static ScoreTrace>), With<Inspector>>,
     scrubbed_timelines: Query<'w, 's, (&'static TimelineRecord, &'static TimelineScrub)>,
+    virtual_time: Res<'w, Time<Virtual>>,
 }
 
 impl ShownDecision<'_, '_> {
@@ -106,15 +115,21 @@ impl ShownDecision<'_, '_> {
             .and_then(|score_trace| score_trace.behavior_explanations.get(index))
     }
 
-    /// Whether behavior `index` was running when the decision was shown.
-    pub(super) fn is_running(&self, index: usize) -> bool {
+    /// How long behavior `index` had been running when the decision was shown; `None` unless it
+    /// was running.
+    pub(super) fn running_duration(&self, index: usize) -> Option<f32> {
         let name = self.brain().definition().behaviors[index].name;
         match self.scrubbed_decision() {
-            Some(decision) => decision.running_behavior_names.contains(&name),
+            Some(decision) => decision
+                .running_behaviors
+                .iter()
+                .find(|running| running.name == name)
+                .map(|running| decision.score_trace.decided_at - running.started_at),
             None => self
                 .brain()
                 .running_behavior_starts()
-                .any(|(running_name, _)| running_name == name),
+                .find(|&(running_name, _)| running_name == name)
+                .map(|(_, started_at)| self.virtual_time.elapsed_secs() - started_at),
         }
     }
 }
@@ -124,11 +139,16 @@ impl ShownDecision<'_, '_> {
 struct BehaviorRowSummary<'a> {
     name: &'static str,
     explanation: Option<&'a BehaviorScoreExplanation>,
-    is_running: bool,
+    running_duration: Option<f32>,
+    committed_tier: Option<u8>,
     is_expanded: bool,
 }
 
 impl BehaviorRowSummary<'_> {
+    fn is_running(self) -> bool {
+        self.running_duration.is_some()
+    }
+
     /// The behavior's last score, or `None` while unscored.
     fn score(self) -> Option<f32> {
         self.explanation.and_then(|explanation| explanation.score)
@@ -196,13 +216,18 @@ pub(super) fn refresh_behavior_list(
             continue;
         };
         let index = behavior_row.index;
+        let behavior = behaviors[index];
         let summary = BehaviorRowSummary {
-            name: behaviors[index].name,
+            name: behavior.name,
             explanation: shown_decision.explanation(index),
-            is_running: shown_decision.is_running(index),
+            running_duration: shown_decision.running_duration(index),
+            committed_tier: behavior
+                .commit
+                .is_committed()
+                .then(|| behavior.commit.interrupt_tier()),
             is_expanded: expansion == Expansion::Expanded,
         };
-        let row_color = if summary.is_running {
+        let row_color = if summary.is_running() {
             BLUE.bright.with_alpha(RUNNING_ROW_ALPHA)
         } else {
             Color::NONE
@@ -210,7 +235,7 @@ pub(super) fn refresh_behavior_list(
         row_background.set_if_neq(BackgroundColor(row_color));
         for row_part in children.iter_descendants(row) {
             if let Ok(mut score_meter) = score_meters.get_mut(row_part) {
-                let color = if summary.is_running {
+                let color = if summary.is_running() {
                     BLUE.bright
                 } else if summary.is_skipped() {
                     TextTone::Dim.color().with_alpha(SKIPPED_BAR_ALPHA)
@@ -341,6 +366,29 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
                 }
             ]
             --
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(4),
+                margin: UiRect::left(ROW_DETAIL_INDENT),
+            }
+            Children [
+                @dim_mono_text(size::EXTRA_SMALL_FONT)
+                ~{BehaviorRowText::RunningDuration}
+                Node {
+                    display: Display::None,
+                }
+                --
+                @mono_text(size::EXTRA_SMALL_FONT)
+                ~{BehaviorRowText::CommitBadge}
+                Node {
+                    display: Display::None,
+                    padding: UiRect::horizontal(px(4)),
+                    border: px(1),
+                    border_radius: BorderRadius::all(px(3)),
+                }
+                BorderColor::all({ORANGE.dim})
+            ]
+            --
             @plain_text(size::EXTRA_SMALL_FONT)
             ~{BehaviorRowText::Note}
             Node {
@@ -400,7 +448,7 @@ fn momentum_bonus() -> impl Scene {
 fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> (String, Color) {
     match row_text {
         BehaviorRowText::Name => {
-            let tone = if summary.is_running {
+            let tone = if summary.is_running() {
                 TextTone::Bright
             } else if summary.is_skipped() {
                 TextTone::Dim
@@ -440,6 +488,21 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
                 .map(|explanation| format!("momentum x{:.2}", explanation.momentum))
                 .unwrap_or_default(),
             TextTone::Dim.color(),
+        ),
+        BehaviorRowText::RunningDuration => (
+            summary
+                .running_duration
+                .map(|duration| format!("running {duration:.1} s"))
+                .unwrap_or_default(),
+            TextTone::Dim.color(),
+        ),
+        BehaviorRowText::CommitBadge => (
+            summary
+                .running_duration
+                .and(summary.committed_tier)
+                .map(|tier| format!("committed · tier {tier}"))
+                .unwrap_or_default(),
+            ORANGE.bright,
         ),
     }
 }

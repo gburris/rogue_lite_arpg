@@ -42,7 +42,14 @@ pub(super) struct TimelineRecord {
 #[derive(Clone, Debug)]
 pub(super) struct RecordedDecision {
     pub(super) score_trace: ScoreTrace,
-    pub(super) running_behavior_names: Vec<&'static str>,
+    pub(super) running_behaviors: Vec<RecordedRunningBehavior>,
+}
+
+/// A behavior a [`RecordedDecision`] left running, with the game time it started.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RecordedRunningBehavior {
+    pub(super) name: &'static str,
+    pub(super) started_at: f32,
 }
 
 /// A stretch of game time over which the motion slot held one motion, or stayed empty. It lasts
@@ -180,9 +187,9 @@ impl TimelineRecord {
         }
         self.decisions.push_back(RecordedDecision {
             score_trace: score_trace.clone(),
-            running_behavior_names: brain
+            running_behaviors: brain
                 .running_behavior_starts()
-                .map(|(name, _)| name)
+                .map(|(name, started_at)| RecordedRunningBehavior { name, started_at })
                 .collect(),
         });
     }

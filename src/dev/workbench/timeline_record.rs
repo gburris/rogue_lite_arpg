@@ -2,9 +2,7 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
-use super::colors::{GRAY, GREEN, RED};
 use super::inspector::Inspector;
-use super::timeline::{LaneMark, LaneMarkLayout, TimelineLane};
 use crate::prelude::*;
 
 /// Seconds of game time the timeline shows, ending now.
@@ -13,16 +11,6 @@ pub(super) const TIMELINE_SPAN: f32 = 12.0;
 /// Longest a motion behavior can hold the slot before the behavior it replaced wins it back, for
 /// the two swaps to count as a flip-flop, in seconds of game time.
 const FLIP_FLOP_WINDOW: f32 = 0.6;
-
-/// Where `time` falls in the timeline's window ending at `now`: 0 at its start and 1 at `now`.
-pub(super) fn fraction_of_window(time: f32, now: f32) -> f32 {
-    (time - (now - TIMELINE_SPAN)) / TIMELINE_SPAN
-}
-
-/// The time `fraction` of the way through the timeline's window ending at `now`.
-pub(super) fn time_at_fraction_of_window(fraction: f32, now: f32) -> f32 {
-    now - TIMELINE_SPAN * (1.0 - fraction)
-}
 
 /// What happened to the inspected character over the last [`TIMELINE_SPAN`] seconds, recorded from
 /// when its timeline panel opened.
@@ -48,29 +36,29 @@ pub(super) struct RecordedDecision {
 /// A stretch of game time over which the motion slot held one motion, or stayed empty. It lasts
 /// until the next span starts.
 #[derive(Clone, Copy, Debug)]
-struct MotionSpan {
-    motion: Option<MotionKey>,
-    started_at: f32,
+pub(super) struct MotionSpan {
+    pub(super) motion: Option<MotionKey>,
+    pub(super) started_at: f32,
 }
 
 /// A finite motion that ended; see [`MotionFinished`].
 #[derive(Clone, Copy, Debug)]
-struct RecordedMotionEnd {
-    motion: MotionKey,
-    ended_at: f32,
+pub(super) struct RecordedMotionEnd {
+    pub(super) motion: MotionKey,
+    pub(super) ended_at: f32,
 }
 
 /// A use of one of the character's action sources that took effect.
 #[derive(Clone, Copy, Debug)]
-struct RecordedActionUse {
-    key: ActionKey,
-    took_effect_at: f32,
+pub(super) struct RecordedActionUse {
+    pub(super) key: ActionKey,
+    pub(super) took_effect_at: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct RecordedPerceptionChange {
-    change: PerceptionChange,
-    happened_at: f32,
+pub(super) struct RecordedPerceptionChange {
+    pub(super) change: PerceptionChange,
+    pub(super) happened_at: f32,
 }
 
 /// The inspected character's location hint about the player when last recorded.
@@ -96,26 +84,28 @@ pub(super) enum PerceptionChange {
     Hit,
 }
 
-impl PerceptionChange {
-    pub(super) fn glyph(self) -> &'static str {
-        match self {
-            Self::Noticed | Self::RegainedSight => "▲",
-            Self::LostSight => "□",
-            Self::Forgot => "×",
-            Self::Hit => "■",
-        }
-    }
-
-    pub(super) fn color(self) -> Color {
-        match self {
-            Self::Noticed | Self::RegainedSight => GREEN.bright,
-            Self::LostSight | Self::Hit => RED.bright,
-            Self::Forgot => GRAY.bright,
-        }
-    }
-}
-
 impl TimelineRecord {
+    pub(super) fn motion_spans(&self) -> &VecDeque<MotionSpan> {
+        &self.motion_spans
+    }
+
+    pub(super) fn motion_ends(&self) -> &VecDeque<RecordedMotionEnd> {
+        &self.motion_ends
+    }
+
+    /// When the motion behavior flip-flopped; see [`Self::record_motion_behavior`].
+    pub(super) fn flip_flop_times(&self) -> &VecDeque<f32> {
+        &self.flip_flop_times
+    }
+
+    pub(super) fn action_uses(&self) -> &VecDeque<RecordedActionUse> {
+        &self.action_uses
+    }
+
+    pub(super) fn perception_changes(&self) -> &VecDeque<RecordedPerceptionChange> {
+        &self.perception_changes
+    }
+
     /// Starts a new span when `motion` differs from the last one.
     fn record_motion(&mut self, motion: Option<MotionKey>, now: f32) {
         if self
@@ -234,72 +224,6 @@ impl TimelineRecord {
             change.happened_at
         });
     }
-
-    /// The marks `lane` shows, clipped to the timeline's window.
-    pub(super) fn lay_out_lane(&self, lane: TimelineLane, now: f32) -> Vec<LaneMarkLayout> {
-        let window_start = now - TIMELINE_SPAN;
-        let lay_out = |mark, started_at: f32, ended_at: f32| {
-            let shown_start = started_at.max(window_start);
-            LaneMarkLayout {
-                mark,
-                left: fraction_of_window(shown_start, now),
-                width: (ended_at - shown_start) / TIMELINE_SPAN,
-            }
-        };
-        match lane {
-            TimelineLane::Motion => {
-                let bars = pair_with_next_start(&self.motion_spans, |span| span.started_at, now)
-                    .filter_map(|(span, ended_at)| {
-                        let mark = LaneMark::MotionBar {
-                            motion: span.motion?,
-                        };
-                        Some(lay_out(mark, span.started_at, ended_at))
-                    });
-                let end_ticks = self.motion_ends.iter().map(|motion_end| {
-                    let mark = LaneMark::MotionEnd {
-                        motion: motion_end.motion,
-                    };
-                    lay_out(mark, motion_end.ended_at, motion_end.ended_at)
-                });
-                let flip_flop_ticks = self.flip_flop_times.iter().map(|&flip_flopped_at| {
-                    lay_out(LaneMark::FlipFlop, flip_flopped_at, flip_flopped_at)
-                });
-                bars.chain(end_ticks).chain(flip_flop_ticks).collect()
-            }
-            TimelineLane::Action => pair_with_next_start(
-                &self.action_uses,
-                |action_use| action_use.took_effect_at,
-                now,
-            )
-            .map(|(action_use, ended_at)| {
-                let mark = LaneMark::ActionUse {
-                    key: action_use.key,
-                };
-                lay_out(mark, action_use.took_effect_at, ended_at)
-            })
-            .collect(),
-            TimelineLane::Perception => self
-                .perception_changes
-                .iter()
-                .map(|change| {
-                    let mark = LaneMark::Perception {
-                        change: change.change,
-                    };
-                    lay_out(mark, change.happened_at, change.happened_at)
-                })
-                .collect(),
-        }
-    }
-}
-
-/// Pairs each of `records` with the time the next one starts, or `now` for the last.
-fn pair_with_next_start<T>(
-    records: &VecDeque<T>,
-    start_of: impl Fn(&T) -> f32,
-    now: f32,
-) -> impl Iterator<Item = (&T, f32)> {
-    let ends = records.iter().skip(1).map(start_of).chain([now]);
-    records.iter().zip(ends)
 }
 
 /// Drops the records at the front of `records` that happened before `window_start`.

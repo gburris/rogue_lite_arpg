@@ -1,13 +1,13 @@
+use std::collections::VecDeque;
+
 use bevy::feathers::constants::size;
 use bevy::feathers::containers::flex_spacer;
 use bevy::prelude::*;
 
 use super::collapsible::collapsible_panel;
-use super::colors::{BLUE, ORANGE, PINK, motion_color};
+use super::colors::{BLUE, GRAY, GREEN, ORANGE, PINK, RED, motion_color};
 use super::inspector::InspectorOf;
-use super::timeline_record::{
-    PerceptionChange, TIMELINE_SPAN, TimelineRecord, fraction_of_window, time_at_fraction_of_window,
-};
+use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
 use super::widgets::{dim_label, mono_text, row_name};
 use crate::prelude::*;
 
@@ -103,10 +103,10 @@ pub(super) struct TimelineScrub {
 
 /// Where a [`LaneMark`] sits in its lane, as fractions of the lane's width.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct LaneMarkLayout {
-    pub(super) mark: LaneMark,
-    pub(super) left: f32,
-    pub(super) width: f32,
+struct LaneMarkLayout {
+    mark: LaneMark,
+    left: f32,
+    width: f32,
 }
 
 impl LaneMarkLayout {
@@ -137,6 +137,111 @@ impl LaneMarkLayout {
     fn centering_margin(self) -> UiRect {
         UiRect::left(px(-self.fixed_width().unwrap_or(0.0) / 2.0))
     }
+}
+
+impl PerceptionChange {
+    fn glyph(self) -> &'static str {
+        match self {
+            Self::Noticed | Self::RegainedSight => "▲",
+            Self::LostSight => "□",
+            Self::Forgot => "×",
+            Self::Hit => "■",
+        }
+    }
+
+    fn color(self) -> Color {
+        match self {
+            Self::Noticed | Self::RegainedSight => GREEN.bright,
+            Self::LostSight | Self::Hit => RED.bright,
+            Self::Forgot => GRAY.bright,
+        }
+    }
+}
+
+/// Where `time` falls in the timeline's window ending at `now`: 0 at its start and 1 at `now`.
+fn fraction_of_window(time: f32, now: f32) -> f32 {
+    (time - (now - TIMELINE_SPAN)) / TIMELINE_SPAN
+}
+
+/// The time `fraction` of the way through the timeline's window ending at `now`.
+fn time_at_fraction_of_window(fraction: f32, now: f32) -> f32 {
+    now - TIMELINE_SPAN * (1.0 - fraction)
+}
+
+/// The marks `lane` shows from `timeline_record`, clipped to the timeline's window.
+fn lay_out_lane(
+    timeline_record: &TimelineRecord,
+    lane: TimelineLane,
+    now: f32,
+) -> Vec<LaneMarkLayout> {
+    let window_start = now - TIMELINE_SPAN;
+    let lay_out = |mark, started_at: f32, ended_at: f32| {
+        let shown_start = started_at.max(window_start);
+        LaneMarkLayout {
+            mark,
+            left: fraction_of_window(shown_start, now),
+            width: (ended_at - shown_start) / TIMELINE_SPAN,
+        }
+    };
+    match lane {
+        TimelineLane::Motion => {
+            let motion_spans = timeline_record.motion_spans();
+            let bars = pair_with_next_start(motion_spans, |span| span.started_at, now).filter_map(
+                |(span, ended_at)| {
+                    let mark = LaneMark::MotionBar {
+                        motion: span.motion?,
+                    };
+                    Some(lay_out(mark, span.started_at, ended_at))
+                },
+            );
+            let end_ticks = timeline_record.motion_ends().iter().map(|motion_end| {
+                let mark = LaneMark::MotionEnd {
+                    motion: motion_end.motion,
+                };
+                lay_out(mark, motion_end.ended_at, motion_end.ended_at)
+            });
+            let flip_flop_ticks =
+                timeline_record
+                    .flip_flop_times()
+                    .iter()
+                    .map(|&flip_flopped_at| {
+                        lay_out(LaneMark::FlipFlop, flip_flopped_at, flip_flopped_at)
+                    });
+            bars.chain(end_ticks).chain(flip_flop_ticks).collect()
+        }
+        TimelineLane::Action => pair_with_next_start(
+            timeline_record.action_uses(),
+            |action_use| action_use.took_effect_at,
+            now,
+        )
+        .map(|(action_use, ended_at)| {
+            let mark = LaneMark::ActionUse {
+                key: action_use.key,
+            };
+            lay_out(mark, action_use.took_effect_at, ended_at)
+        })
+        .collect(),
+        TimelineLane::Perception => timeline_record
+            .perception_changes()
+            .iter()
+            .map(|change| {
+                let mark = LaneMark::Perception {
+                    change: change.change,
+                };
+                lay_out(mark, change.happened_at, change.happened_at)
+            })
+            .collect(),
+    }
+}
+
+/// Pairs each of `records` with the time the next one starts, or `now` for the last.
+fn pair_with_next_start<T>(
+    records: &VecDeque<T>,
+    start_of: impl Fn(&T) -> f32,
+    now: f32,
+) -> impl Iterator<Item = (&T, f32)> {
+    let ends = records.iter().skip(1).map(start_of).chain([now]);
+    records.iter().zip(ends)
 }
 
 /// While the game is paused, scrubs the timeline to the moment under a press on a lane.
@@ -210,7 +315,7 @@ pub(super) fn refresh_timeline(
         width: 0.0,
     });
     for (lane, &timeline_lane, marks) in &lanes {
-        let mut layouts = timeline_record.lay_out_lane(timeline_lane, now);
+        let mut layouts = lay_out_lane(timeline_record, timeline_lane, now);
         layouts.extend(scrub_cursor);
         let marks = marks.map_or(&[][..], |marks| &marks[..]);
         let marks_match_layouts = marks.len() == layouts.len()

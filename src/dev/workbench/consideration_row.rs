@@ -9,58 +9,50 @@ use super::widgets::{dim_mono_text, set_shown_if_changed, set_text_if_changed};
 use crate::interval::Interval;
 use crate::prelude::*;
 
-/// Size of a curve plot, in logical pixels.
 const CURVE_PLOT_SIZE: Vec2 = Vec2::new(84.0, 28.0);
 
-/// Image pixels per logical pixel of a curve plot, so its line stays sharp on scaled displays.
+/// Image pixels per logical pixel, so the line stays sharp on scaled displays.
 const CURVE_IMAGE_SCALE: f32 = 2.0;
 
-/// Image pixels left above and below a curve plot's line, so a score of 0 or 1 isn't cut off.
+/// Image pixels above and below the line, so a score of 0 or 1 isn't cut off.
 const CURVE_IMAGE_PADDING: f32 = 3.0;
 
-/// Thickness of a curve plot's line, in image pixels.
+/// In image pixels.
 const CURVE_LINE_THICKNESS: u32 = 2;
 
 const CURVE_PLOT_BACKGROUND: Color = Color::srgba(1.0, 1.0, 1.0, 0.05);
 
-/// Width and height of the dot on a curve plot, in logical pixels.
 const CURVE_DOT_SIZE: f32 = 6.0;
 
-/// Smallest margin a threshold's plot leaves past its enter and exit points, in raw input units.
+/// In raw input units.
 const MIN_THRESHOLD_MARGIN: f32 = 0.5;
 
-/// Characters of a consideration's name before its score, so the scores line up.
+/// Name width in characters, so the scores line up.
 const CONSIDERATION_NAME_COLUMNS: usize = 18;
 
-/// One consideration of an expanded behavior row: its name, score and raw input beside a plot of
-/// its curve, with a dot at the input.
+/// A consideration's name, score and input, beside a plot of its curve.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct ConsiderationRow {
     behavior_index: usize,
     consideration_index: usize,
 }
 
-/// The text of a [`ConsiderationRow`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct ConsiderationText;
 
-/// The plot of a [`ConsiderationRow`]'s curve; see [`add_curve_plot_images`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct CurvePlot;
 
-/// A [`CurvePlot`]'s images. `entering` scores the behavior before it starts. A threshold also has
-/// `exiting`, which scores it at the exit point while it runs.
+/// A threshold also plots `exiting`: its score while the behavior holds a slot.
 #[derive(Component, Clone, Debug)]
 pub(super) struct CurvePlotImages {
     entering: Handle<Image>,
     exiting: Option<Handle<Image>>,
 }
 
-/// The dot on a [`CurvePlot`] at the consideration's raw input and score.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct CurveDot;
 
-/// Gives each new [`CurvePlot`] images of its consideration's curve.
 pub(super) fn add_curve_plot_images(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
@@ -84,15 +76,15 @@ pub(super) fn add_curve_plot_images(
         };
         let score_mapping = consideration.score_mapping();
         let span = choose_plotted_input_span(score_mapping);
-        let mut add_curve_image = |is_current| {
+        let mut add_curve_image = |side| {
             images.add(draw_curve_image(span, |raw| {
-                consideration.score_raw_input(raw, is_current)
+                consideration.score_raw_input(raw, side)
             }))
         };
-        let entering = add_curve_image(false);
+        let entering = add_curve_image(ThresholdSide::Enter);
         let exiting = match score_mapping {
             ScoreMapping::Curve { .. } => None,
-            ScoreMapping::Threshold { .. } => Some(add_curve_image(true)),
+            ScoreMapping::Threshold { .. } => Some(add_curve_image(ThresholdSide::Exit)),
         };
         commands.entity(plot).insert((
             ImageNode::new(entering.clone()),
@@ -101,8 +93,7 @@ pub(super) fn add_curve_plot_images(
     }
 }
 
-/// Refreshes each consideration row from the shown decision: its text, the plot of the curve the
-/// decision scored it on, and the dot at its input.
+/// Plots the exiting curve for a behavior that held a slot in the shown decision.
 pub(super) fn refresh_consideration_rows(
     inspector_decisions: InspectorDecisions,
     consideration_rows: Query<(&ConsiderationRow, &Children)>,
@@ -149,8 +140,6 @@ pub(super) fn refresh_consideration_rows(
     }
 }
 
-/// The row of consideration `consideration_index` of behavior `behavior_index`, filled in by
-/// [`refresh_consideration_rows`].
 pub(super) fn consideration_row(behavior_index: usize, consideration_index: usize) -> impl Scene {
     let row = ConsiderationRow {
         behavior_index,
@@ -194,9 +183,7 @@ pub(super) fn consideration_row(behavior_index: usize, consideration_index: usiz
     }
 }
 
-/// The raw inputs worth plotting for `score_mapping`: a curve's range, or the stretch around a
-/// threshold's enter and exit points, with a margin on each side that is the widest of their gap,
-/// half the larger point's magnitude, and [`MIN_THRESHOLD_MARGIN`].
+/// A curve's range, or a threshold's points with a margin on each side.
 fn choose_plotted_input_span(score_mapping: ScoreMapping) -> Interval {
     match score_mapping {
         ScoreMapping::Curve { range, .. } => range,
@@ -211,7 +198,6 @@ fn choose_plotted_input_span(score_mapping: ScoreMapping) -> Interval {
     }
 }
 
-/// A consideration's name and score, then the raw input it scored.
 fn describe_consideration(name: &str, score: Option<f32>, raw: Option<f32>) -> String {
     format!(
         "{name:<CONSIDERATION_NAME_COLUMNS$.CONSIDERATION_NAME_COLUMNS$}{:>5}\ninput {}",
@@ -220,8 +206,7 @@ fn describe_consideration(name: &str, score: Option<f32>, raw: Option<f32>) -> S
     )
 }
 
-/// An image of `score_at` across `span`: a line on a clear background, from a score of 0 at the
-/// bottom to 1 at the top, with a gap where `score_at` gives `None`.
+/// A line from a score of 0 at the bottom to 1 at the top, broken where `score_at` is `None`.
 fn draw_curve_image(span: Interval, score_at: impl Fn(f32) -> Option<f32>) -> Image {
     let size = (CURVE_PLOT_SIZE * CURVE_IMAGE_SCALE).as_uvec2();
     let mut image = Image::new_fill(
@@ -267,8 +252,6 @@ fn curve_image_row(score: f32) -> u32 {
     (CURVE_IMAGE_PADDING + (1.0 - score.clamp(0.0, 1.0)) * line_span).round() as u32
 }
 
-/// Centers a curve plot's dot on the line at `raw` across `span`, or hides it while the input or
-/// its score is missing.
 fn place_curve_dot(dot_node: &mut Mut<Node>, span: Interval, raw: Option<f32>, score: Option<f32>) {
     let input_fraction = raw.and_then(|raw| span.normalize_clamped(raw));
     let (Some(input_fraction), Some(score)) = (input_fraction, score) else {

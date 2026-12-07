@@ -101,13 +101,11 @@ pub(super) fn set_brain_frozen(commands: &mut Commands, character: Entity, froze
     }
 }
 
-/// Marks the character with a brain that the workbench inspects while it is open; see
-/// [`select_character`].
+/// The character the workbench inspects; see [`select_character`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct SelectedCharacter;
 
-/// Selects `character` in place of any other, or clears the selection when it is `None`. A
-/// character gone by the time the command runs leaves nothing selected.
+/// Selects only `character`, or nothing when it is `None` or gone by the time the command runs.
 pub(super) fn select_character(commands: &mut Commands, character: Option<Entity>) {
     commands.queue(move |world: &mut World| {
         let mut selected_characters = world.query_filtered::<Entity, With<SelectedCharacter>>();

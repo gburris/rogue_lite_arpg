@@ -55,7 +55,6 @@ impl<V: BrainVocabulary> Behavior<V> {
         }
     }
 
-    /// The considerations whose scores make up this behavior's score.
     #[cfg(feature = "dev")]
     pub fn considerations(&self) -> &'static [Consideration<V>] {
         self.considerations

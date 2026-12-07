@@ -55,13 +55,12 @@ struct DashPattern {
     dash_share: f32,
 }
 
-/// The solid gizmo group of the Perception layer: vision cones, hint markers and the lines to
-/// tracked hints.
+/// The Perception layer's solid lines.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct PerceptionGizmos;
 
-/// The dashed gizmo group of the Perception layer: lines to and from untracked hints. Dashed means
-/// believed, solid means tracked.
+/// The Perception layer's dashed lines, to and from untracked hints. Dashed means believed, solid
+/// means tracked.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct UntrackedHintGizmos;
 

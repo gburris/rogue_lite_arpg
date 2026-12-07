@@ -10,14 +10,13 @@ use crate::prelude::*;
 /// Seconds of movement a motion arrow spans, so its length shows speed.
 const ARROW_SECONDS: f32 = 0.4;
 
-/// Radius of the circle that marks where a [`MotionPath::Straight`] ends, in world units.
 const PATH_END_RADIUS: f32 = 4.0;
 
-/// The gizmo group of the Motion layer.
+const SWOOP_PATH_SEGMENTS: usize = 24;
+
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct MotionGizmos;
 
-/// The gizmo group of the Ranges layer.
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct RangeGizmos;
 
@@ -36,8 +35,6 @@ pub(super) fn plugin(app: &mut App) {
         );
 }
 
-/// Draws each character's home area and, inside it, the radius that counts as arrived, in the
-/// return home motion's color.
 fn draw_home_areas(
     mut gizmos: Gizmos<RangeGizmos>,
     characters: Query<(Entity, &Home)>,
@@ -64,9 +61,7 @@ fn draw_home_areas(
     }
 }
 
-/// Draws, from each character with a brain, an arrow in its motion's color for the velocity its
-/// running motion asks for, over a white arrow for the velocity it moves at, which shows where the
-/// two differ.
+/// Draws the velocity the running motion asks for, in its color, over the real one in white.
 fn draw_motion_arrows(
     mut gizmos: Gizmos<MotionGizmos>,
     characters: Query<(
@@ -98,9 +93,6 @@ fn draw_motion_arrows(
     }
 }
 
-/// Draws where each character's running motion is taking it, in the motion's color: an orbit's
-/// circle around its target at the distance it holds, a dash's, walk's or return home's line to
-/// where it ends, and a swoop's curve.
 fn draw_motion_paths(
     mut gizmos: Gizmos<MotionGizmos>,
     characters: Query<(Entity, &Transform, &Brain)>,
@@ -126,15 +118,13 @@ fn draw_motion_paths(
                 gizmos.line_2d(origin, end_point, color);
                 gizmos.circle_2d(end_point, PATH_END_RADIUS, color);
             }
-            MotionPath::Swoop { points } => {
-                gizmos.linestrip_2d(points, color);
+            MotionPath::Swoop { curve } => {
+                gizmos.linestrip_2d(curve.iter_positions(SWOOP_PATH_SEGMENTS), color);
             }
         }
     }
 }
 
-/// Draws, around each character with a brain, a ring at the reach of each of its action and
-/// motion sources. Action rings are gray and motion rings take their motion's color.
 fn draw_reach_rings(
     mut gizmos: Gizmos<RangeGizmos>,
     characters: Query<(Entity, &Transform, Option<&MotionSources>), With<Brain>>,

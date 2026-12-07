@@ -56,8 +56,7 @@ impl WanderProgress {
         matches!(self.phase, Some(WanderPhase::Walking { .. }))
     }
 
-    /// Where the walk under way ends, walking from `position` at the wander's share of
-    /// `max_speed` until `now` reaches its end; `None` while pausing.
+    /// Where the current walk ends; `None` while pausing.
     #[cfg(feature = "dev")]
     pub(super) fn find_walk_end_point(
         &self,

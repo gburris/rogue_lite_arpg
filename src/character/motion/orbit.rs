@@ -56,8 +56,7 @@ pub(super) struct OrbitProgress {
 }
 
 impl OrbitProgress {
-    /// The distance from the target this orbit circles at until it rerolls; `None` before its
-    /// first step.
+    /// The distance held until the orbit rerolls; `None` before its first step.
     #[cfg(feature = "dev")]
     pub(super) fn circling_radius(&self, orbit: &Orbit) -> Option<f32> {
         self.direction

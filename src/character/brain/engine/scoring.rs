@@ -26,11 +26,10 @@ impl<V: BrainVocabulary> Consideration<V> {
         self.name
     }
 
-    /// The score for a present `raw` input, before its behavior starts or, with `is_current`,
-    /// while it holds a slot; `None` when the score mapping rejects `raw`.
+    /// `None` when the score mapping rejects `raw`.
     #[cfg(feature = "dev")]
-    pub fn score_raw_input(&self, raw: f32, is_current: bool) -> Option<f32> {
-        score_consideration(self, Some(raw), is_current)
+    pub fn score_raw_input(&self, raw: f32, side: ThresholdSide) -> Option<f32> {
+        score_consideration(self, Some(raw), side)
     }
 
     #[cfg(feature = "dev")]
@@ -51,9 +50,16 @@ pub enum ScoreMapping {
     Threshold { enter: f32, exit: f32 },
 }
 
+/// Which point of a [`ScoreMapping::Threshold`] scores: `Exit` while the behavior holds a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThresholdSide {
+    Enter,
+    Exit,
+}
+
 impl ScoreMapping {
     /// Score for `raw`, or `None` for a non-finite raw input.
-    pub(super) fn score_raw_input(self, raw: f32, is_current: bool) -> Option<f32> {
+    pub(super) fn score_raw_input(self, raw: f32, side: ThresholdSide) -> Option<f32> {
         match self {
             Self::Curve { range, curve } => {
                 range.normalize_clamped(raw).map(|value| curve.apply(value))
@@ -62,7 +68,10 @@ impl ScoreMapping {
                 if !raw.is_finite() {
                     return None;
                 }
-                let threshold = if is_current { exit } else { enter };
+                let threshold = match side {
+                    ThresholdSide::Enter => enter,
+                    ThresholdSide::Exit => exit,
+                };
                 let passes = if exit < enter {
                     raw >= threshold
                 } else {
@@ -115,9 +124,21 @@ pub(super) fn score_behavior<V: BrainVocabulary>(
     combine_consideration_scores(
         behavior.weight,
         behavior.considerations.iter().map(|consideration| {
-            score_consideration(consideration, read(consideration.input), is_current)
+            score_consideration(
+                consideration,
+                read(consideration.input),
+                choose_threshold_side(is_current),
+            )
         }),
     )
+}
+
+fn choose_threshold_side(is_current: bool) -> ThresholdSide {
+    if is_current {
+        ThresholdSide::Exit
+    } else {
+        ThresholdSide::Enter
+    }
 }
 
 /// Weight times the geometric mean of `scores`; `None` when a score before any zero is `None`.
@@ -151,15 +172,13 @@ fn combine_consideration_scores(
 fn score_consideration<V: BrainVocabulary>(
     consideration: &Consideration<V>,
     raw: Option<f32>,
-    is_current: bool,
+    side: ThresholdSide,
 ) -> Option<f32> {
     // A missing input (no target, no home area) vetoes, inverted or not.
     let Some(raw) = raw else {
         return Some(0.0);
     };
-    let score = consideration
-        .score_mapping
-        .score_raw_input(raw, is_current)?;
+    let score = consideration.score_mapping.score_raw_input(raw, side)?;
     Some(if consideration.inverted {
         1.0 - score
     } else {
@@ -177,10 +196,9 @@ pub struct ConsiderationScoreExplanation<V: BrainVocabulary> {
     pub score: Option<f32>,
 }
 
-/// How one behavior scored, for the debug trace: why it sat out, if it did, whether it held a
-/// slot going into the decision (`is_current`), and its final score with `momentum` applied
-/// (`None` when invalid). A behavior that sat out is scored too, so the trace shows how close it
-/// came.
+/// How one behavior scored, for the debug trace: why it sat out, if it did, and its final score
+/// with `momentum` applied (`None` when invalid). A behavior that sat out is scored too, so the
+/// trace shows how close it came.
 #[derive(Clone, Debug)]
 pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
     pub skipped: Option<SkipReason>,
@@ -214,7 +232,7 @@ pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
                 name: consideration.name,
                 input: consideration.input,
                 raw,
-                score: score_consideration(consideration, raw, is_current),
+                score: score_consideration(consideration, raw, choose_threshold_side(is_current)),
             }
         })
         .collect();

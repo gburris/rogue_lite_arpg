@@ -11,10 +11,8 @@ use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
 use super::widgets::{dim_label, mono_text, row_name};
 use crate::prelude::*;
 
-/// Height of a lane, in logical pixels.
 const LANE_HEIGHT: f32 = 14.0;
 
-/// Width of the column naming each lane.
 const LANE_NAME_WIDTH: Val = Val::Px(72.0);
 
 const LANE_TRACK_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.05);
@@ -30,44 +28,37 @@ const TICK_OUTLINE: UiRect = UiRect::horizontal(Val::Px(1.0));
 
 const USE_TICK_WIDTH: Val = Val::Px(2.0);
 
-/// Width of a finite motion's end tick, with its dark outline, in logical pixels.
+/// Including its dark outline.
 const MOTION_END_TICK_WIDTH: f32 = 4.0;
 
-/// How far the ticks on the motion lane and the scrub cursor reach above and below their lane, in
-/// logical pixels.
+/// How far ticks and the scrub cursor reach past their lane, above and below.
 const LANE_OVERHANG: f32 = 3.0;
 
-/// Width of the scrub cursor, in logical pixels.
 const SCRUB_CURSOR_WIDTH: f32 = 2.0;
 
-/// Width of a flip-flop tick, with its dark outline, in logical pixels.
+/// Including its dark outline.
 const FLIP_FLOP_TICK_WIDTH: f32 = 5.0;
 
-/// The legend's glyph for a tick.
+/// A vertical line, for the legend.
 const TICK_GLYPH: &str = "\u{2502}";
 
-/// Width of the box a perception glyph is centered in, in logical pixels.
 const PERCEPTION_GLYPH_WIDTH: f32 = 10.0;
 
-/// Where the workbench docks the timeline: along its bottom edge, between the side panels and the
-/// inspector, so neither pushes it off screen.
+/// Docks the timeline between the side panels and the inspector, so neither pushes it off screen.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct TimelineDock;
 
-/// Links the timeline panel to the inspector whose character it records, so it closes with the
-/// inspector.
+/// Links the timeline panel to its inspector, so it closes with it.
 #[derive(Component, Clone, Copy, Debug)]
 #[relationship(relationship_target = InspectorTimeline)]
 pub(super) struct TimelineOf {
     inspector: Entity,
 }
 
-/// The timeline panel recording this inspector's character.
 #[derive(Component, Debug)]
 #[relationship_target(relationship = TimelineOf, linked_spawn)]
 pub(super) struct InspectorTimeline(Entity);
 
-/// A lane of the timeline.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TimelineLane {
     Motion,
@@ -75,33 +66,35 @@ pub(super) enum TimelineLane {
     Perception,
 }
 
-/// What a node in a [`TimelineLane`] shows.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum LaneMark {
-    /// A bar over the time a motion ran.
-    MotionBar { motion: MotionKey },
-    /// A tick where a finite motion ended, drawn over the bars.
-    MotionEnd { motion: MotionKey },
-    /// A tick where the motion behavior flip-flopped; see
-    /// [`TimelineRecord::record_motion_behavior`].
+    MotionBar {
+        motion: MotionKey,
+    },
+    /// Drawn over the bars.
+    MotionEnd {
+        motion: MotionKey,
+    },
+    /// See [`TimelineRecord::record_motion_behavior`].
     FlipFlop,
-    /// A tick where a use took effect, named until the next one.
-    ActionUse { key: ActionKey },
-    /// A glyph where the hint about the player changed.
-    Perception { change: PerceptionChange },
-    /// A line at the [`TimelineScrub`] time.
+    /// Named until the next use.
+    ActionUse {
+        key: ActionKey,
+    },
+    Perception {
+        change: PerceptionChange,
+    },
     ScrubCursor,
 }
 
-/// The moment of game time the timeline is scrubbed to, set by pressing a lane while the game is
-/// paused. The inspector's behavior list shows the decision made then. It is removed when the game
-/// resumes.
+/// Set by pressing a lane while paused; the inspector shows the decision made at `time`. Removed
+/// when the game resumes.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct TimelineScrub {
     pub(super) time: f32,
 }
 
-/// Where a [`LaneMark`] sits in its lane, as fractions of the lane's width.
+/// Where a [`LaneMark`] sits, in fractions of its lane's width.
 #[derive(Clone, Copy, Debug)]
 struct LaneMarkLayout {
     mark: LaneMark,
@@ -114,7 +107,6 @@ impl LaneMarkLayout {
         percent(self.left * 100.0)
     }
 
-    /// Bars and use ticks span their stretch of the lane; the other marks keep a fixed width.
     fn node_width(self) -> Val {
         match self.fixed_width() {
             Some(fixed_width) => px(fixed_width),
@@ -122,7 +114,6 @@ impl LaneMarkLayout {
         }
     }
 
-    /// The width in logical pixels of a mark that keeps one, whatever its stretch of the lane.
     fn fixed_width(self) -> Option<f32> {
         match self.mark {
             LaneMark::MotionBar { .. } | LaneMark::ActionUse { .. } => None,
@@ -133,7 +124,6 @@ impl LaneMarkLayout {
         }
     }
 
-    /// The left margin that centers a fixed-width mark on its moment.
     fn centering_margin(self) -> UiRect {
         UiRect::left(px(-self.fixed_width().unwrap_or(0.0) / 2.0))
     }
@@ -158,17 +148,16 @@ impl PerceptionChange {
     }
 }
 
-/// Where `time` falls in the timeline's window ending at `now`: 0 at its start and 1 at `now`.
+/// 0 at the start of the window and 1 at `now`.
 fn fraction_of_window(time: f32, now: f32) -> f32 {
     (time - (now - TIMELINE_SPAN)) / TIMELINE_SPAN
 }
 
-/// The time `fraction` of the way through the timeline's window ending at `now`.
 fn time_at_fraction_of_window(fraction: f32, now: f32) -> f32 {
     now - TIMELINE_SPAN * (1.0 - fraction)
 }
 
-/// The marks `lane` shows from `timeline_record`, clipped to the timeline's window.
+/// Clipped to the timeline's window.
 fn lay_out_lane(
     timeline_record: &TimelineRecord,
     lane: TimelineLane,
@@ -244,14 +233,14 @@ fn pair_with_next_start<T>(
     records.iter().zip(ends)
 }
 
-/// While the game is paused, scrubs the timeline to the moment under a press on a lane.
 fn on_lane_pressed(
     mut press: On<PointerPress>,
     mut commands: Commands,
     dev_pause_state: Res<DevPauseState>,
     virtual_time: Res<Time<Virtual>>,
     lanes: Query<(&ComputedNode, &UiGlobalTransform), With<TimelineLane>>,
-    timelines: Query<Entity, With<TimelineRecord>>,
+    parents: Query<&ChildOf>,
+    timelines: Query<(), With<TimelineRecord>>,
 ) {
     press.propagate(false);
     if *dev_pause_state != DevPauseState::Paused {
@@ -265,12 +254,14 @@ fn on_lane_pressed(
     let lane_left = lane_transform.translation.x * to_logical - lane_width / 2.0;
     let fraction = ((press.pointer.position.x - lane_left) / lane_width).clamp(0.0, 1.0);
     let time = time_at_fraction_of_window(fraction, virtual_time.elapsed_secs());
-    for timeline in &timelines {
+    if let Some(timeline) = parents
+        .iter_ancestors(press.entity)
+        .find(|&ancestor| timelines.contains(ancestor))
+    {
         commands.entity(timeline).insert(TimelineScrub { time });
     }
 }
 
-/// Ends scrubbing once the game is no longer paused.
 pub(super) fn clear_scrub_unless_paused(
     mut commands: Commands,
     dev_pause_state: Res<DevPauseState>,
@@ -284,22 +275,17 @@ pub(super) fn clear_scrub_unless_paused(
     }
 }
 
-/// Opens a timeline panel for each inspector without one.
 pub(super) fn match_timeline_to_inspector(
     mut commands: Commands,
-    docks: Query<Entity, With<TimelineDock>>,
+    dock: Single<Entity, With<TimelineDock>>,
     inspectors_without_timeline: Query<Entity, (With<InspectorOf>, Without<InspectorTimeline>)>,
 ) {
-    let Some(dock) = docks.iter().next() else {
-        return;
-    };
     for inspector in &inspectors_without_timeline {
-        commands.spawn_scene(timeline_panel(dock, inspector));
+        commands.spawn_scene(timeline_panel(*dock, inspector));
     }
 }
 
-/// Lays out each lane from the [`TimelineRecord`], rebuilding a lane's marks when what they show
-/// changes.
+/// Moves each lane's marks, rebuilding them only when what they show changes.
 pub(super) fn refresh_timeline(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
@@ -427,7 +413,6 @@ fn timeline_panel(dock: Entity, inspector: Entity) -> impl Scene {
     }
 }
 
-/// A row of the timeline named `name` on its left, with the track of `timeline_lane`.
 fn lane(name: &'static str, timeline_lane: TimelineLane) -> impl Scene {
     bsn! {
         Node {
@@ -491,7 +476,6 @@ fn motion_bar(lane: Entity, layout: LaneMarkLayout, motion: MotionKey) -> impl S
     }
 }
 
-/// A tick reaching [`LANE_OVERHANG`] past its lane above and below, with a dark `outline`.
 fn overhanging_tick(
     lane: Entity,
     layout: LaneMarkLayout,
@@ -542,7 +526,6 @@ fn action_use_tick(lane: Entity, layout: LaneMarkLayout, key: ActionKey) -> impl
     }
 }
 
-/// The glyph of `change`, centered on its moment.
 fn perception_glyph(lane: Entity, layout: LaneMarkLayout, change: PerceptionChange) -> impl Scene {
     bsn! {
         ~{layout.mark}

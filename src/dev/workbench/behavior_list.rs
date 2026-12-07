@@ -50,11 +50,9 @@ pub(super) enum BehaviorRowText {
     Note,
     /// Why a behavior sat out, in its expanded body.
     SkipReason,
-    /// The bonus a running behavior's score gets, in its expanded body.
+    /// A running behavior's momentum, in its expanded body.
     Momentum,
-    /// How long a running behavior has run.
     RunningDuration,
-    /// The interrupt tier of a running committed behavior.
     CommitBadge,
 }
 
@@ -101,10 +99,8 @@ impl BehaviorRowSummary<'_> {
     }
 }
 
-/// Refreshes the behavior list from the shown decision (see [`InspectorDecisions::shown`]), sorting
-/// the rows by score with the unscored ones last. A behavior that sat out is sorted by its score
-/// too, so the rows don't reorder each time a committed behavior starts or ends. The decision's
-/// highest score fills a whole score bar.
+/// Sorts the rows by score, unscored last. A behavior that sat out keeps its score's place, so the
+/// rows don't reorder each time a committed behavior starts or ends.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     inspector_decisions: InspectorDecisions,
@@ -151,7 +147,9 @@ pub(super) fn refresh_behavior_list(
             continue;
         };
         let index = behavior_row.index;
-        let behavior = behaviors[index];
+        let Some(behavior) = behaviors.get(index) else {
+            continue;
+        };
         let summary = BehaviorRowSummary {
             name: behavior.name,
             explanation: shown_decision.explanation(index),
@@ -233,7 +231,6 @@ fn place_momentum_bonus(
     }
 }
 
-/// The inspector's behavior section: one collapsed row per behavior of `definition`.
 pub(super) fn behavior_section(definition: &'static BrainDefinition) -> impl Scene {
     let behavior_rows: Vec<_> = definition
         .behaviors
@@ -330,7 +327,6 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
     }
 }
 
-/// The collapsible body of a behavior row: why it sat out, its considerations and its momentum.
 fn behavior_row_body(index: usize, consideration_count: usize) -> impl Scene {
     let consideration_rows: Vec<_> = (0..consideration_count)
         .map(|consideration_index| consideration_row(index, consideration_index))

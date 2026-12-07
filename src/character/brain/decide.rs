@@ -40,6 +40,15 @@ impl RunningBehavior {
     }
 }
 
+/// A running behavior, as dev tools read it.
+#[cfg(feature = "dev")]
+#[derive(Clone, Copy, Debug)]
+pub struct RunningBehaviorInfo {
+    pub name: &'static str,
+    pub started_at: f32,
+    pub is_committed: bool,
+}
+
 type DecidingBrains<'world, 'state, Filter = ()> = Query<
     'world,
     'state,

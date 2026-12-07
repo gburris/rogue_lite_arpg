@@ -72,7 +72,6 @@ pub(super) struct WorldPointer<'w, 's> {
 }
 
 impl WorldPointer<'_, '_> {
-    /// Whether the mouse is over one of the workbench's panels.
     pub(super) fn is_over_workbench(&self) -> bool {
         self.hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
             hits.keys().any(|&entity| {
@@ -83,7 +82,7 @@ impl WorldPointer<'_, '_> {
         })
     }
 
-    /// The mouse's position in the viewport, while it is in the window.
+    /// `None` while the mouse is outside the window.
     pub(super) fn viewport_position(&self) -> Option<Vec2> {
         self.pointers
             .iter()
@@ -92,7 +91,6 @@ impl WorldPointer<'_, '_> {
             .map(|location| location.position)
     }
 
-    /// The world position the camera shows at `viewport_position`.
     pub(super) fn viewport_to_world(&self, viewport_position: Vec2) -> Option<Vec2> {
         let (camera, camera_transform) = *self.camera;
         camera
@@ -100,7 +98,6 @@ impl WorldPointer<'_, '_> {
             .ok()
     }
 
-    /// The world position under the mouse.
     pub(super) fn world_position(&self) -> Option<Vec2> {
         self.viewport_to_world(self.viewport_position()?)
     }

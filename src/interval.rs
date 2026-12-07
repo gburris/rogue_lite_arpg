@@ -22,7 +22,6 @@ impl Interval {
         self.min
     }
 
-    /// The point halfway between `min` and `max`.
     pub fn center(self) -> f32 {
         self.min.midpoint(self.max)
     }
@@ -58,7 +57,6 @@ impl Interval {
         ((value - self.center()) / half_width).clamp(-1.0, 1.0)
     }
 
-    /// The value `fraction` of the way from `min` to `max`.
     #[cfg(feature = "dev")]
     pub fn interpolate(self, fraction: f32) -> f32 {
         self.min + (self.max - self.min) * fraction

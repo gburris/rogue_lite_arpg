@@ -107,8 +107,7 @@ pub(super) struct DashProgress {
 }
 
 impl DashProgress {
-    /// Where the dash ends if it goes its full distance from `position`; `None` before it picks a
-    /// direction.
+    /// Where the dash ends if it goes its full distance; `None` before it picks a direction.
     #[cfg(feature = "dev")]
     pub(super) fn find_end_point(&self, position: Vec2) -> Option<Vec2> {
         self.direction

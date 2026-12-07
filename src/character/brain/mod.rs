@@ -21,12 +21,12 @@ pub(super) use self::considerations::{
 pub use self::considerations::{Action, BrainDefinition};
 pub use self::decide::ScoreTrace;
 #[cfg(feature = "dev")]
-pub use self::decide::{ClearBrain, FreezeBrain, StepBrain};
+pub use self::decide::{ClearBrain, FreezeBrain, RunningBehaviorInfo, StepBrain};
 use self::decide::{RunningBehavior, schedule_first_decision};
-#[cfg(feature = "dev")]
-pub use self::engine::ScoreMapping;
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
+#[cfg(feature = "dev")]
+pub use self::engine::{ScoreMapping, ThresholdSide};
 pub(super) use self::inputs::ConsiderationInput;
 use self::inputs::DecisionInputs;
 use super::motion::{
@@ -52,15 +52,6 @@ pub struct Brain {
     start_roll_ready_at: Vec<f32>,
     attack_finish_pending: bool,
     next_decision_at: f32,
-}
-
-/// A behavior running in one of a brain's slots, as dev tools read it.
-#[cfg(feature = "dev")]
-#[derive(Clone, Copy, Debug)]
-pub struct RunningBehaviorInfo {
-    pub name: &'static str,
-    pub started_at: f32,
-    pub is_committed: bool,
 }
 
 impl Brain {
@@ -91,7 +82,6 @@ impl Brain {
             .find_map(|running| running.action)
     }
 
-    /// Each behavior running in the brain's slots.
     #[cfg(feature = "dev")]
     pub fn list_running_behaviors(&self) -> impl Iterator<Item = RunningBehaviorInfo> {
         self.running_behaviors
@@ -99,7 +89,6 @@ impl Brain {
             .map(|&running| self.describe_running_behavior(running))
     }
 
-    /// The behavior running in the motion slot; `None` while the slot is empty.
     #[cfg(feature = "dev")]
     pub fn motion_behavior(&self) -> Option<RunningBehaviorInfo> {
         self.current_motion_behavior()

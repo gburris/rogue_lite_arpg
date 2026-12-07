@@ -22,7 +22,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::brain::{
         BehaviorScoreExplanation, BrainDefinition, ClearBrain, FreezeBrain, RunningBehaviorInfo,
-        ScoreMapping, StepBrain,
+        ScoreMapping, StepBrain, ThresholdSide,
     };
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};

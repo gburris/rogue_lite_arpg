@@ -5,15 +5,17 @@ use bevy::prelude::*;
 use super::inspector::Inspector;
 use crate::prelude::*;
 
-/// Seconds of game time the timeline shows, ending now.
+/// Game seconds the timeline shows.
 pub(super) const TIMELINE_SPAN: f32 = 12.0;
 
 /// Longest a motion behavior can hold the slot before the behavior it replaced wins it back, for
 /// the two swaps to count as a flip-flop, in seconds of game time.
 const FLIP_FLOP_WINDOW: f32 = 0.6;
 
-/// What happened to the inspected character over the last [`TIMELINE_SPAN`] seconds, recorded from
-/// when its timeline panel opened.
+/// A flip-flop is the first of three motion behaviors coming back after the second.
+const FLIP_FLOP_BEHAVIOR_COUNT: usize = 3;
+
+/// The inspected character's last [`TIMELINE_SPAN`] seconds, recorded since its timeline opened.
 #[derive(Component, Clone, Debug, Default)]
 pub(super) struct TimelineRecord {
     motion_spans: VecDeque<MotionSpan>,
@@ -26,29 +28,25 @@ pub(super) struct TimelineRecord {
     decisions: VecDeque<RecordedDecision>,
 }
 
-/// A decision of the inspected character: its [`ScoreTrace`], and the behaviors it left running.
 #[derive(Clone, Debug)]
 pub(super) struct RecordedDecision {
     pub(super) score_trace: ScoreTrace,
     pub(super) running_behaviors: Vec<RunningBehaviorInfo>,
 }
 
-/// A stretch of game time over which the motion slot held one motion, or stayed empty. It lasts
-/// until the next span starts.
+/// A motion, or an empty slot, from `started_at` until the next span starts.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct MotionSpan {
     pub(super) motion: Option<MotionKey>,
     pub(super) started_at: f32,
 }
 
-/// A finite motion that ended; see [`MotionFinished`].
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RecordedMotionEnd {
     pub(super) motion: MotionKey,
     pub(super) ended_at: f32,
 }
 
-/// A use of one of the character's action sources that took effect.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RecordedActionUse {
     pub(super) key: ActionKey,
@@ -61,7 +59,7 @@ pub(super) struct RecordedPerceptionChange {
     pub(super) happened_at: f32,
 }
 
-/// The inspected character's location hint about the player when last recorded.
+/// The hint about the player, as last recorded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum PlayerHintState {
     /// Nothing recorded yet, so the first reading marks no change.
@@ -74,7 +72,6 @@ enum PlayerHintState {
     },
 }
 
-/// A change in the inspected character's location hint about the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PerceptionChange {
     Noticed,
@@ -93,7 +90,6 @@ impl TimelineRecord {
         &self.motion_ends
     }
 
-    /// When the motion behavior flip-flopped; see [`Self::record_motion_behavior`].
     pub(super) fn flip_flop_times(&self) -> &VecDeque<f32> {
         &self.flip_flop_times
     }
@@ -106,7 +102,6 @@ impl TimelineRecord {
         &self.perception_changes
     }
 
-    /// Starts a new span when `motion` differs from the last one.
     fn record_motion(&mut self, motion: Option<MotionKey>, now: f32) {
         if self
             .motion_spans
@@ -127,10 +122,9 @@ impl TimelineRecord {
         });
     }
 
-    /// Adds the brain's motion behavior, or `None` for an empty slot, when it differs from the
-    /// last one, and notes a flip-flop when the brain swapped a behavior out and back in within
-    /// [`FLIP_FLOP_WINDOW`]. An empty slot or a committed behavior among the last three doesn't
-    /// count, since those end when the game finishes a motion or use, not by a decision.
+    /// Notes a flip-flop when the brain swaps a motion behavior out and back in within
+    /// [`FLIP_FLOP_WINDOW`]. Empty slots and committed behaviors don't count: the game ends those,
+    /// not a decision.
     fn record_motion_behavior(&mut self, behavior: Option<RunningBehaviorInfo>, now: f32) {
         let name = behavior.map(|running| running.name);
         if self
@@ -141,7 +135,7 @@ impl TimelineRecord {
             return;
         }
         self.recent_motion_behaviors.push_back(behavior);
-        if self.recent_motion_behaviors.len() > 3 {
+        if self.recent_motion_behaviors.len() > FLIP_FLOP_BEHAVIOR_COUNT {
             self.recent_motion_behaviors.pop_front();
         }
         let &mut [Some(first), Some(middle), Some(last)] =
@@ -159,8 +153,7 @@ impl TimelineRecord {
         }
     }
 
-    /// Copies `score_trace` when it holds a decision newer than the last one recorded. Recording
-    /// runs once a frame, so of several decisions in one frame only the last is kept.
+    /// Of several decisions in one frame, only the last is kept.
     fn record_decision(&mut self, score_trace: &ScoreTrace, brain: &Brain) {
         if score_trace.behavior_explanations.is_empty()
             || self
@@ -191,7 +184,6 @@ impl TimelineRecord {
         });
     }
 
-    /// Notes each change from the last recorded hint about the player to `player_hint`.
     fn record_player_hint(&mut self, player_hint: PlayerHintState, now: f32) {
         for change in list_perception_changes(self.player_hint, player_hint) {
             self.perception_changes.push_back(RecordedPerceptionChange {
@@ -202,7 +194,6 @@ impl TimelineRecord {
         self.player_hint = player_hint;
     }
 
-    /// Drops what ended before the timeline's window.
     fn drop_records_before_window(&mut self, now: f32) {
         let window_start = now - TIMELINE_SPAN;
         drop_records_replaced_before(&mut self.motion_spans, window_start, |span| span.started_at);
@@ -226,7 +217,6 @@ impl TimelineRecord {
     }
 }
 
-/// Drops the records at the front of `records` that happened before `window_start`.
 fn drop_records_before<T>(
     records: &mut VecDeque<T>,
     window_start: f32,
@@ -240,8 +230,7 @@ fn drop_records_before<T>(
     }
 }
 
-/// Drops the records at the front of `records` that a later one replaced by `window_start`,
-/// keeping the one still in effect when the window starts.
+/// Keeps the record still in effect at `window_start`.
 fn drop_records_replaced_before<T>(
     records: &mut VecDeque<T>,
     window_start: f32,
@@ -255,7 +244,6 @@ fn drop_records_replaced_before<T>(
     }
 }
 
-/// The changes from the `previous` hint about the player to the `current` one.
 fn list_perception_changes(
     previous: PlayerHintState,
     current: PlayerHintState,
@@ -310,8 +298,6 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(Update, record_timeline.in_set(InGameSystems::Measure));
 }
 
-/// Records the inspected character's motion and motion behavior, its hint about the player and
-/// its decisions in its [`TimelineRecord`].
 fn record_timeline(
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(Entity, &Brain, Option<&ScoreTrace>), With<Inspector>>,
@@ -337,7 +323,6 @@ fn record_timeline(
     timeline_record.drop_records_before_window(now);
 }
 
-/// Records a finite motion of the inspected character that ended.
 fn on_motion_finished(
     finished: On<MotionFinished>,
     virtual_time: Res<Time<Virtual>>,
@@ -349,7 +334,6 @@ fn on_motion_finished(
     }
 }
 
-/// Records a use by the inspected character that took effect.
 fn on_action_took_effect(
     took_effect: On<ActionTookEffect>,
     virtual_time: Res<Time<Virtual>>,

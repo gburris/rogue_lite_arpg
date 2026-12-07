@@ -22,7 +22,6 @@ use crate::prelude::*;
 
 const INSPECTOR_WIDTH: Val = Val::Px(300.0);
 
-/// Width of the name column in the inspector's slider rows.
 const ROW_NAME_WIDTH: Val = Val::Px(52.0);
 
 /// Lowest health the health slider sets, so dragging it can't defeat the character by accident;
@@ -73,8 +72,8 @@ impl CharacterNameDataItem<'_, '_> {
     }
 }
 
-/// The inspected character's decisions, live and recorded by its timeline. Systems that read it
-/// skip while no character is inspected.
+/// The inspected character's live and scrubbed decisions. Systems that read it skip while no
+/// character is inspected.
 #[derive(SystemParam)]
 pub(super) struct InspectorDecisions<'w, 's> {
     inspected_character:
@@ -84,8 +83,7 @@ pub(super) struct InspectorDecisions<'w, 's> {
 }
 
 impl InspectorDecisions<'_, '_> {
-    /// The decision the inspector shows: the one the timeline is scrubbed to, or else the
-    /// inspected character's last.
+    /// The decision the timeline is scrubbed to, or else the last.
     pub(super) fn shown(&self) -> ShownDecision<'_> {
         let (brain, live_score_trace) = *self.inspected_character;
         ShownDecision {
@@ -100,7 +98,6 @@ impl InspectorDecisions<'_, '_> {
     }
 }
 
-/// The decision the inspector shows; see [`InspectorDecisions::shown`].
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ShownDecision<'a> {
     brain: &'a Brain,
@@ -124,23 +121,21 @@ impl<'a> ShownDecision<'a> {
             .or(self.live_score_trace)
     }
 
-    /// Seconds of game time since the decision; `None` before the brain first decides.
+    /// `None` before the brain first decides.
     pub(super) fn age(self) -> Option<f32> {
         self.score_trace()
             .filter(|score_trace| !score_trace.behavior_explanations.is_empty())
             .map(|score_trace| self.now - score_trace.decided_at)
     }
 
-    /// How behavior `index` scored in the decision.
     pub(super) fn explanation(self, index: usize) -> Option<&'a BehaviorScoreExplanation> {
         self.score_trace()
             .and_then(|score_trace| score_trace.behavior_explanations.get(index))
     }
 
-    /// How long behavior `index` had been running when the decision was shown; `None` unless it
-    /// was running.
+    /// How long behavior `index` had run at the decision; `None` unless it was running.
     pub(super) fn running_duration(self, index: usize) -> Option<f32> {
-        let name = self.brain.definition().behaviors[index].name;
+        let name = self.brain.definition().behaviors.get(index)?.name;
         match self.scrubbed_decision {
             Some(decision) => decision
                 .running_behaviors

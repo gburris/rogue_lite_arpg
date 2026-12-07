@@ -19,8 +19,7 @@ pub(super) struct BrainFreezeButton;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct FrozenBrainButton;
 
-/// Shows on the brain controls whether the inspected brain is frozen: Freeze is highlighted, and
-/// Step and Clear are enabled.
+/// Highlights Freeze and enables Step and Clear while the inspected brain is frozen.
 pub(super) fn refresh_brain_controls(
     mut commands: Commands,
     inspected_character: Single<Has<FreezeBrain>, With<Inspector>>,
@@ -41,7 +40,6 @@ pub(super) fn refresh_brain_controls(
     }
 }
 
-/// The inspector's second header row: Freeze, Step and Clear for the inspected character's brain.
 pub(super) fn brain_controls() -> impl Scene {
     bsn! {
         @pane_header()

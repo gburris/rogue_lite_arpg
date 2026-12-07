@@ -287,8 +287,8 @@ pub(super) fn set_shown_if_changed(node: &mut Mut<Node>, is_shown: bool) {
     }
 }
 
-/// Inserts `wanted_marker` on `entity`, or removes its `M` when it is `None`. `has_marker` says
-/// whether `entity` has an `M` now, so nothing is queued when it already matches.
+/// Inserts `wanted_marker`, or removes `M` when it is `None`, queueing nothing when `has_marker`
+/// already matches.
 pub(super) fn set_marker_if_changed<M: Component>(
     commands: &mut Commands,
     entity: Entity,

@@ -60,8 +60,8 @@ impl Default for Steering {
 impl Steering {
     pub(super) const HALT: Self = Self::scaled(None, 1.0);
 
-    /// The velocity this asks for as a multiple of max speed, before turn rate limits and any
-    /// leftover [`DecayingSpeedBoost`]; `None` while it halts.
+    /// As a multiple of max speed, before turn rate limits and any leftover
+    /// [`DecayingSpeedBoost`]; `None` while halting.
     #[cfg(feature = "dev")]
     pub fn requested_velocity(&self) -> Option<Vec2> {
         self.direction

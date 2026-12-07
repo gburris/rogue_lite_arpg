@@ -263,7 +263,9 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
         .method(
             "game/select",
             "{entity?}",
-            "Selects a character with a brain, as clicking it does, so the workbench inspects it              while open. Without `entity`, clears the selection. `entity` comes from              game/snapshot.",
+            "Selects a character with a brain, as clicking it does, so the workbench inspects it \
+             while open. Without `entity`, clears the selection. `entity` comes from \
+             game/snapshot.",
             setup::select_character,
         )
         .method(

@@ -323,12 +323,6 @@ pub(super) fn behavior_section(definition: &'static BrainDefinition) -> impl Sce
 
 /// A behavior row, collapsed at first, whose body lists its considerations.
 fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
-    let consideration_rows: Vec<_> = (0..consideration_count)
-        .map(|consideration_index| consideration_row(index, consideration_index))
-        .collect();
-    let constant_score_note = (consideration_count == 0).then(|| {
-        bsn_list! { @dim_label("No considerations: a constant score.", size::EXTRA_SMALL_FONT) }
-    });
     bsn! {
         ~{BehaviorRow { index }}
         ~{Expansion::Collapsed}
@@ -396,37 +390,50 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
                 margin: UiRect::left(ROW_DETAIL_INDENT),
             }
             --
-            CollapsibleBody
+            @behavior_row_body(index, consideration_count)
+        ]
+    }
+}
+
+/// The collapsible body of a behavior row: why it sat out, its considerations and its momentum.
+fn behavior_row_body(index: usize, consideration_count: usize) -> impl Scene {
+    let consideration_rows: Vec<_> = (0..consideration_count)
+        .map(|consideration_index| consideration_row(index, consideration_index))
+        .collect();
+    let constant_score_note = (consideration_count == 0).then(|| {
+        bsn_list! { @dim_label("No considerations: a constant score.", size::EXTRA_SMALL_FONT) }
+    });
+    bsn! {
+        CollapsibleBody
+        Node {
+            display: Display::None,
+            flex_direction: FlexDirection::Column,
+            row_gap: px(4),
+            margin: UiRect { left: ROW_DETAIL_INDENT, top: px(2), bottom: px(2) },
+            padding: UiRect::left(px(6)),
+            border: UiRect::left(px(2)),
+        }
+        BorderColor::all(BLUE.dim)
+        Children [
+            @dim_mono_text(size::EXTRA_SMALL_FONT)
+            ~{BehaviorRowText::SkipReason}
             Node {
                 display: Display::None,
+            }
+            --
+            Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: px(4),
-                margin: UiRect { left: ROW_DETAIL_INDENT, top: px(2), bottom: px(2) },
-                padding: UiRect::left(px(6)),
-                border: UiRect::left(px(2)),
             }
-            BorderColor::all(BLUE.dim)
-            Children [
-                @dim_mono_text(size::EXTRA_SMALL_FONT)
-                ~{BehaviorRowText::SkipReason}
-                Node {
-                    display: Display::None,
-                }
-                --
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
-                }
-                Children [ {consideration_rows} ]
-                --
-                {constant_score_note}
-                --
-                @dim_mono_text(size::EXTRA_SMALL_FONT)
-                ~{BehaviorRowText::Momentum}
-                Node {
-                    display: Display::None,
-                }
-            ]
+            Children [ {consideration_rows} ]
+            --
+            {constant_score_note}
+            --
+            @dim_mono_text(size::EXTRA_SMALL_FONT)
+            ~{BehaviorRowText::Momentum}
+            Node {
+                display: Display::None,
+            }
         ]
     }
 }

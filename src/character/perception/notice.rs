@@ -48,23 +48,17 @@ impl VisionCone {
 pub struct SightRay {
     origin: Vec2,
     range: f32,
-    filter: SpatialQueryFilter,
 }
 
 impl SightRay {
-    /// Sees out to `range`, from `origin_height` above the character, blocked only by the colliders
-    /// `filter` keeps, such as walls; characters never block it. Cast it from the height of the
-    /// body collider, which walls keep clear of: a ray from the sprite's center starts inside
-    /// the wall the character stands under.
-    pub(in crate::character) fn new(
-        range: f32,
-        origin_height: f32,
-        filter: SpatialQueryFilter,
-    ) -> Self {
+    /// Sees out to `range`, from `origin_height` above the character, blocked only by high
+    /// obstacles such as walls; characters never block it. Cast it from the height of the body
+    /// collider, which walls keep clear of: a ray from the sprite's center starts inside the wall
+    /// the character stands under.
+    pub(in crate::character) fn new(range: f32, origin_height: f32) -> Self {
         Self {
             origin: Vec2::new(0.0, origin_height),
             range,
-            filter,
         }
     }
 
@@ -216,8 +210,9 @@ fn sight_ray_reaches_target(
     let Ok(direction) = Dir2::new(target_feet - ray_origin) else {
         return true;
     };
+    let blocking_obstacles = SpatialQueryFilter::from_mask(GameCollisionLayer::HighObstacle);
     spatial_query
-        .cast_ray(ray_origin, direction, distance, true, &sight_ray.filter)
+        .cast_ray(ray_origin, direction, distance, true, &blocking_obstacles)
         .is_none()
 }
 

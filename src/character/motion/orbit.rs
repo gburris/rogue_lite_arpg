@@ -38,8 +38,8 @@ impl Orbit {
         }
     }
 
-    /// Pulls back toward the held distance with up to `radial_gain` times the strength it circles
-    /// with.
+    /// Pulls back toward the distance it circles at with up to `radial_gain` times the strength it
+    /// circles with.
     pub fn with_radial_gain(self, radial_gain: f32) -> Self {
         Self {
             radial_gain,
@@ -65,10 +65,10 @@ pub(super) struct OrbitProgress {
 }
 
 impl OrbitProgress {
-    /// The distance from the target this orbit holds until it rerolls; `None` before its first
-    /// step.
+    /// The distance from the target this orbit circles at until it rerolls; `None` before its
+    /// first step.
     #[cfg(feature = "dev")]
-    pub(super) fn held_distance(&self, orbit: &Orbit) -> Option<f32> {
+    pub(super) fn circling_radius(&self, orbit: &Orbit) -> Option<f32> {
         self.direction
             .map(|_| orbit.distance_range.center() + self.distance_offset)
     }

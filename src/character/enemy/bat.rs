@@ -27,7 +27,8 @@ const CAST_CORE_DISTANCE_RANGE: Interval =
 /// Distance past the outer cast edge out to which a running orbit keeps the motion slot.
 const ORBIT_OUTER_EDGE_MARGIN: f32 = 150.0;
 
-/// How hard a bat's orbit pulls back toward its held distance; see [`Orbit::with_radial_gain`].
+/// How hard a bat's orbit pulls back toward the distance it circles at; see
+/// [`Orbit::with_radial_gain`].
 const BAT_ORBIT_RADIAL_GAIN: f32 = 2.0;
 
 /// Seconds before a bat can swoop again after a swoop ends or misses its start roll.

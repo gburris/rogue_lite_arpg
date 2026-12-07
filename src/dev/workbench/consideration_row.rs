@@ -49,12 +49,12 @@ pub(super) struct ConsiderationText;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct CurvePlot;
 
-/// A [`CurvePlot`]'s images: `entering` for a decision its behavior went into without a slot, and,
-/// for a threshold, whose hysteresis moves it, `held` for one it went into holding a slot.
+/// A [`CurvePlot`]'s images. `entering` scores the behavior before it starts. A threshold also has
+/// `exiting`, which scores it at the exit point while it runs.
 #[derive(Component, Clone, Debug)]
 pub(super) struct CurvePlotImages {
     entering: Handle<Image>,
-    held: Option<Handle<Image>>,
+    exiting: Option<Handle<Image>>,
 }
 
 /// The dot on a [`CurvePlot`] at the consideration's raw input and score.
@@ -91,13 +91,13 @@ pub(super) fn add_curve_plot_images(
             }))
         };
         let entering = add_curve_image(false);
-        let held = match score_mapping {
+        let exiting = match score_mapping {
             ScoreMapping::Curve { .. } => None,
             ScoreMapping::Threshold { .. } => Some(add_curve_image(true)),
         };
         commands.entity(plot).insert((
             ImageNode::new(entering.clone()),
-            CurvePlotImages { entering, held },
+            CurvePlotImages { entering, exiting },
         ));
     }
 }
@@ -132,7 +132,7 @@ pub(super) fn refresh_consideration_rows(
                 set_text_if_changed(&mut text, &description);
             } else if let Ok((plot_images, mut image_node, plot_parts)) = plots.get_mut(*row_part) {
                 let shown_image = plot_images
-                    .held
+                    .exiting
                     .as_ref()
                     .filter(|_| was_current)
                     .unwrap_or(&plot_images.entering);

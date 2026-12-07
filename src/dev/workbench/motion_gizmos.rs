@@ -10,7 +10,7 @@ use crate::prelude::*;
 /// Seconds of movement a motion arrow spans, so its length shows speed.
 const ARROW_SECONDS: f32 = 0.4;
 
-/// Radius of the circle that marks where a dash or walk ends, in world units.
+/// Radius of the circle that marks where a [`MotionPath::Straight`] ends, in world units.
 const PATH_END_RADIUS: f32 = 4.0;
 
 /// The gizmo group of the Motion layer.

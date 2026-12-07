@@ -30,7 +30,7 @@ pub(super) fn time_at_fraction_of_window(fraction: f32, now: f32) -> f32 {
 pub(super) struct TimelineRecord {
     motion_spans: VecDeque<MotionSpan>,
     motion_ends: VecDeque<RecordedMotionEnd>,
-    recent_motion_behaviors: VecDeque<Option<HeldMotionBehavior>>,
+    recent_motion_behaviors: VecDeque<Option<RunningBehaviorInfo>>,
     flip_flop_times: VecDeque<f32>,
     action_uses: VecDeque<RecordedActionUse>,
     perception_changes: VecDeque<RecordedPerceptionChange>,
@@ -42,14 +42,7 @@ pub(super) struct TimelineRecord {
 #[derive(Clone, Debug)]
 pub(super) struct RecordedDecision {
     pub(super) score_trace: ScoreTrace,
-    pub(super) running_behaviors: Vec<RecordedRunningBehavior>,
-}
-
-/// A behavior a [`RecordedDecision`] left running, with the game time it started.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct RecordedRunningBehavior {
-    pub(super) name: &'static str,
-    pub(super) started_at: f32,
+    pub(super) running_behaviors: Vec<RunningBehaviorInfo>,
 }
 
 /// A stretch of game time over which the motion slot held one motion, or stayed empty. It lasts
@@ -87,7 +80,7 @@ enum PlayerHintState {
     #[default]
     Unrecorded,
     Absent,
-    Held {
+    Present {
         is_in_sight: bool,
         is_recently_hit: bool,
     },
@@ -146,14 +139,14 @@ impl TimelineRecord {
 
     /// Adds the brain's motion behavior, or `None` for an empty slot, when it differs from the
     /// last one, and notes a flip-flop when the brain swapped a behavior out and back in within
-    /// [`FLIP_FLOP_WINDOW`]. An empty slot or a committed behavior among the three doesn't count,
-    /// since those end when the game finishes a motion or use, not by a decision.
-    fn record_motion_behavior(&mut self, behavior: Option<HeldMotionBehavior>, now: f32) {
-        let name = behavior.map(|held| held.name);
+    /// [`FLIP_FLOP_WINDOW`]. An empty slot or a committed behavior among the last three doesn't
+    /// count, since those end when the game finishes a motion or use, not by a decision.
+    fn record_motion_behavior(&mut self, behavior: Option<RunningBehaviorInfo>, now: f32) {
+        let name = behavior.map(|running| running.name);
         if self
             .recent_motion_behaviors
             .back()
-            .is_some_and(|last| last.map(|held| held.name) == name)
+            .is_some_and(|last| last.map(|running| running.name) == name)
         {
             return;
         }
@@ -166,7 +159,9 @@ impl TimelineRecord {
         else {
             return;
         };
-        let is_flip_flop = [first, middle, last].iter().all(|held| !held.is_committed)
+        let is_flip_flop = [first, middle, last]
+            .iter()
+            .all(|running| !running.is_committed)
             && first.name == last.name
             && last.started_at - middle.started_at <= FLIP_FLOP_WINDOW;
         if is_flip_flop {
@@ -187,10 +182,7 @@ impl TimelineRecord {
         }
         self.decisions.push_back(RecordedDecision {
             score_trace: score_trace.clone(),
-            running_behaviors: brain
-                .running_behavior_starts()
-                .map(|(name, started_at)| RecordedRunningBehavior { name, started_at })
-                .collect(),
+            running_behaviors: brain.list_running_behaviors().collect(),
         });
     }
 
@@ -350,7 +342,7 @@ fn list_perception_changes(
         | (PlayerHintState::Absent, PlayerHintState::Absent) => Vec::new(),
         (
             PlayerHintState::Absent,
-            PlayerHintState::Held {
+            PlayerHintState::Present {
                 is_recently_hit, ..
             },
         ) => {
@@ -360,13 +352,15 @@ fn list_perception_changes(
             }
             changes
         }
-        (PlayerHintState::Held { .. }, PlayerHintState::Absent) => vec![PerceptionChange::Forgot],
+        (PlayerHintState::Present { .. }, PlayerHintState::Absent) => {
+            vec![PerceptionChange::Forgot]
+        }
         (
-            PlayerHintState::Held {
+            PlayerHintState::Present {
                 is_in_sight: was_in_sight,
                 is_recently_hit: was_recently_hit,
             },
-            PlayerHintState::Held {
+            PlayerHintState::Present {
                 is_in_sight,
                 is_recently_hit,
             },
@@ -406,7 +400,7 @@ fn record_timeline(
     let player_hint = known_targets
         .hints(character)
         .find(|hint| players.contains(hint.subject()))
-        .map_or(PlayerHintState::Absent, |hint| PlayerHintState::Held {
+        .map_or(PlayerHintState::Absent, |hint| PlayerHintState::Present {
             is_in_sight: hint.is_in_sight(),
             is_recently_hit: hint.is_recently_hit(),
         });

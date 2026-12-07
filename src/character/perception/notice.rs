@@ -51,10 +51,9 @@ pub struct SightRay {
 }
 
 impl SightRay {
-    /// Sees out to `range`, from `origin_height` above the character, blocked only by high
-    /// obstacles such as walls; characters never block it. Cast it from the height of the body
-    /// collider, which walls keep clear of: a ray from the sprite's center starts inside the wall
-    /// the character stands under.
+    /// Sees out to `range`, from `origin_height` above the character. Cast it from the height of
+    /// the body collider, which walls keep clear of: a ray from the sprite's center starts inside
+    /// the wall the character stands under.
     pub(in crate::character) fn new(range: f32, origin_height: f32) -> Self {
         Self {
             origin: Vec2::new(0.0, origin_height),
@@ -190,9 +189,9 @@ pub(super) fn update_hint_sight(
         });
 }
 
-/// Whether the target's feet are within the ray's range with nothing that blocks it in between.
-/// The ray runs between the physics positions the collision pipeline holds, so aim and colliders
-/// agree.
+/// Whether the target's feet are within the ray's range with no high obstacle, such as a wall, in
+/// between; characters never block sight. The ray runs between the physics positions the
+/// collision pipeline holds, so aim and colliders agree.
 fn sight_ray_reaches_target(
     spatial_query: &SpatialQuery,
     sight_ray: &SightRay,

@@ -56,7 +56,7 @@ impl MotionPaths<'_, '_> {
             let target = running.steering_motion_of?.target;
             return Some(MotionPath::Orbit {
                 center: self.transforms.get(target).ok()?.translation.xy(),
-                radius: orbit_progress.held_distance(orbit)?,
+                radius: orbit_progress.circling_radius(orbit)?,
             });
         }
         if let Some(dash_progress) = running.dash_progress {

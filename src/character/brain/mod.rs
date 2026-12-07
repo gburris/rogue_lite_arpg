@@ -54,10 +54,10 @@ pub struct Brain {
     next_decision_at: f32,
 }
 
-/// The behavior holding a brain's motion slot, as dev tools read it.
+/// A behavior running in one of a brain's slots, as dev tools read it.
 #[cfg(feature = "dev")]
 #[derive(Clone, Copy, Debug)]
-pub struct HeldMotionBehavior {
+pub struct RunningBehaviorInfo {
     pub name: &'static str,
     pub started_at: f32,
     pub is_committed: bool,
@@ -91,26 +91,28 @@ impl Brain {
             .find_map(|running| running.action)
     }
 
-    /// The name of each behavior running in its slots, with the game time it started.
+    /// Each behavior running in the brain's slots.
     #[cfg(feature = "dev")]
-    pub fn running_behavior_starts(&self) -> impl Iterator<Item = (&'static str, f32)> {
-        self.running_behaviors.iter().map(|&running| {
-            (
-                self.definition_of_running_behavior(running).name,
-                running.started_at,
-            )
-        })
+    pub fn list_running_behaviors(&self) -> impl Iterator<Item = RunningBehaviorInfo> {
+        self.running_behaviors
+            .iter()
+            .map(|&running| self.describe_running_behavior(running))
     }
 
-    /// The behavior holding the motion slot; `None` while the slot is empty.
+    /// The behavior running in the motion slot; `None` while the slot is empty.
     #[cfg(feature = "dev")]
-    pub fn motion_behavior(&self) -> Option<HeldMotionBehavior> {
+    pub fn motion_behavior(&self) -> Option<RunningBehaviorInfo> {
         self.current_motion_behavior()
-            .map(|(running, _)| HeldMotionBehavior {
-                name: self.definition_of_running_behavior(running).name,
-                started_at: running.started_at,
-                is_committed: running.committed,
-            })
+            .map(|(running, _)| self.describe_running_behavior(running))
+    }
+
+    #[cfg(feature = "dev")]
+    fn describe_running_behavior(&self, running: RunningBehavior) -> RunningBehaviorInfo {
+        RunningBehaviorInfo {
+            name: self.definition_of_running_behavior(running).name,
+            started_at: running.started_at,
+            is_committed: running.committed,
+        }
     }
 
     /// Whether a committed behavior holds either slot.

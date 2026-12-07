@@ -129,6 +129,13 @@ impl<'a> ShownDecision<'a> {
             .or(self.live_score_trace)
     }
 
+    /// Seconds of game time since the decision; `None` before the brain first decides.
+    pub(super) fn age(self) -> Option<f32> {
+        self.score_trace()
+            .filter(|score_trace| !score_trace.behavior_explanations.is_empty())
+            .map(|score_trace| self.now - score_trace.decided_at)
+    }
+
     /// How behavior `index` scored in the decision.
     pub(super) fn explanation(self, index: usize) -> Option<&'a BehaviorScoreExplanation> {
         self.score_trace()
@@ -147,9 +154,9 @@ impl<'a> ShownDecision<'a> {
                 .map(|running| decision.score_trace.decided_at - running.started_at),
             None => self
                 .brain
-                .running_behavior_starts()
-                .find(|&(running_name, _)| running_name == name)
-                .map(|(_, started_at)| self.now - started_at),
+                .list_running_behaviors()
+                .find(|running| running.name == name)
+                .map(|running| self.now - running.started_at),
         }
     }
 }
@@ -180,13 +187,12 @@ impl BehaviorRowSummary<'_> {
     }
 }
 
-/// Refreshes the behavior list from the inspected character's last decision, sorting the rows by
-/// score with the unscored ones last. A behavior that sat out is sorted by its score too, so the
-/// rows don't reorder each time a committed behavior starts or ends. The decision's highest score
-/// fills a whole score bar.
+/// Refreshes the behavior list from the shown decision (see [`InspectorDecisions::shown`]), sorting
+/// the rows by score with the unscored ones last. A behavior that sat out is sorted by its score
+/// too, so the rows don't reorder each time a committed behavior starts or ends. The decision's
+/// highest score fills a whole score bar.
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
-    virtual_time: Res<Time<Virtual>>,
     inspector_decisions: InspectorDecisions,
     behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
     children: Query<&Children>,
@@ -200,16 +206,10 @@ pub(super) fn refresh_behavior_list(
     let shown_decision = inspector_decisions.shown();
     let behaviors = shown_decision.brain().definition().behaviors;
     let score_trace = shown_decision.score_trace();
-    let decision_age = match score_trace {
-        Some(score_trace) if !score_trace.behavior_explanations.is_empty() => {
-            let age = virtual_time.elapsed_secs() - score_trace.decided_at;
-            if shown_decision.is_scrubbed() {
-                format!("scrubbed · {age:.1} s ago")
-            } else {
-                format!("{age:.1} s ago")
-            }
-        }
-        Some(_) | None => "waiting".to_owned(),
+    let decision_age = match shown_decision.age() {
+        Some(age) if shown_decision.is_scrubbed() => format!("scrubbed · {age:.1} s ago"),
+        Some(age) => format!("{age:.1} s ago"),
+        None => "waiting".to_owned(),
     };
     for mut decision_age_text in &mut decision_age_texts {
         set_text_if_changed(&mut decision_age_text, &decision_age);

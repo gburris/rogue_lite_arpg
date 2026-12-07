@@ -34,7 +34,7 @@ const USE_TICK_WIDTH: Val = Val::Px(2.0);
 const MOTION_END_TICK_WIDTH: f32 = 4.0;
 
 /// How far the ticks on the motion lane and the scrub cursor reach above and below their lane, in
-/// logical pixels, so they stand out from bars of any color.
+/// logical pixels.
 const LANE_OVERHANG: f32 = 3.0;
 
 /// Width of the scrub cursor, in logical pixels.

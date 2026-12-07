@@ -46,12 +46,8 @@ pub(super) struct MomentumBonus;
 pub(super) enum BehaviorRowText {
     Name,
     Score,
-    /// A losing behavior's weakest consideration, or why a behavior sat out.
+    /// The weakest consideration, while the row is collapsed.
     Note,
-    /// Why a behavior sat out, in its expanded body.
-    SkipReason,
-    /// A running behavior's momentum, in its expanded body.
-    Momentum,
     RunningDuration,
     CommitBadge,
 }
@@ -60,11 +56,7 @@ impl BehaviorRowText {
     fn hides_when_empty(self) -> bool {
         match self {
             Self::Name | Self::Score => false,
-            Self::Note
-            | Self::SkipReason
-            | Self::Momentum
-            | Self::RunningDuration
-            | Self::CommitBadge => true,
+            Self::Note | Self::RunningDuration | Self::CommitBadge => true,
         }
     }
 }
@@ -168,9 +160,7 @@ pub(super) fn refresh_behavior_list(
         row_background.set_if_neq(BackgroundColor(row_color));
         for row_part in children.iter_descendants(row) {
             if let Ok(mut score_meter) = score_meters.get_mut(row_part) {
-                let color = if summary.is_running() {
-                    BLUE.bright
-                } else if summary.is_skipped() {
+                let color = if summary.is_skipped() {
                     TextTone::Dim.color().with_alpha(SKIPPED_BAR_ALPHA)
                 } else {
                     TextTone::Dim.color()
@@ -346,25 +336,9 @@ fn behavior_row_body(index: usize, consideration_count: usize) -> impl Scene {
         }
         BorderColor::all(BLUE.dim)
         Children [
-            @dim_mono_text(size::EXTRA_SMALL_FONT)
-            ~{BehaviorRowText::SkipReason}
-            Node {
-                display: Display::None,
-            }
-            --
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(4),
-            }
-            Children [ {consideration_rows} ]
+            {consideration_rows}
             --
             {constant_score_note}
-            --
-            @dim_mono_text(size::EXTRA_SMALL_FONT)
-            ~{BehaviorRowText::Momentum}
-            Node {
-                display: Display::None,
-            }
         ]
     }
 }
@@ -386,9 +360,7 @@ fn momentum_bonus() -> impl Scene {
 fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> (String, Color) {
     match row_text {
         BehaviorRowText::Name => {
-            let tone = if summary.is_running() {
-                TextTone::Bright
-            } else if summary.is_skipped() {
+            let tone = if summary.is_skipped() {
                 TextTone::Dim
             } else {
                 TextTone::Main
@@ -408,22 +380,6 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
             summary
                 .explanation
                 .map(describe_weakest_consideration)
-                .unwrap_or_default(),
-            TextTone::Dim.color(),
-        ),
-        BehaviorRowText::SkipReason => (
-            summary
-                .explanation
-                .and_then(|explanation| explanation.skipped)
-                .map(|reason| format!("sat out: {}", reason.label()))
-                .unwrap_or_default(),
-            TextTone::Dim.color(),
-        ),
-        BehaviorRowText::Momentum => (
-            summary
-                .explanation
-                .filter(|explanation| explanation.momentum > 1.0)
-                .map(|explanation| format!("momentum x{:.2}", explanation.momentum))
                 .unwrap_or_default(),
             TextTone::Dim.color(),
         ),

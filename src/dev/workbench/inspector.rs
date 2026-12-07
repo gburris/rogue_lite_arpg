@@ -10,7 +10,6 @@ use bevy::ui_widgets::{Activate, SliderPrecision, SliderRange, SliderValue, Valu
 
 use super::behavior_list::behavior_section;
 use super::brain_controls::brain_controls;
-use super::colors::awareness_dot;
 use super::hint_list::hint_section;
 use super::timeline::TimelineScrub;
 use super::timeline_record::{RecordedDecision, TimelineRecord};
@@ -310,8 +309,6 @@ fn inspector_panel(
         Children [
             @pane_header()
             Children [
-                @awareness_dot(character)
-                --
                 @label(title)
                 --
                 @label_dim(entity_id)

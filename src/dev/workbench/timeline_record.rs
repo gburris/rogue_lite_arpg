@@ -223,48 +223,24 @@ impl TimelineRecord {
     /// Drops what ended before the timeline's window.
     fn drop_records_before_window(&mut self, now: f32) {
         let window_start = now - TIMELINE_SPAN;
-        while self
-            .motion_spans
-            .get(1)
-            .is_some_and(|next_span| next_span.started_at <= window_start)
-        {
-            self.motion_spans.pop_front();
-        }
-        while self
-            .action_uses
-            .get(1)
-            .is_some_and(|next_use| next_use.took_effect_at <= window_start)
-        {
-            self.action_uses.pop_front();
-        }
-        while self
-            .decisions
-            .get(1)
-            .is_some_and(|next_decision| next_decision.score_trace.decided_at <= window_start)
-        {
-            self.decisions.pop_front();
-        }
-        while self
-            .motion_ends
-            .front()
-            .is_some_and(|motion_end| motion_end.ended_at < window_start)
-        {
-            self.motion_ends.pop_front();
-        }
-        while self
-            .flip_flop_times
-            .front()
-            .is_some_and(|&flip_flopped_at| flip_flopped_at < window_start)
-        {
-            self.flip_flop_times.pop_front();
-        }
-        while self
-            .perception_changes
-            .front()
-            .is_some_and(|change| change.happened_at < window_start)
-        {
-            self.perception_changes.pop_front();
-        }
+        drop_records_replaced_before(&mut self.motion_spans, window_start, |span| span.started_at);
+        drop_records_replaced_before(&mut self.decisions, window_start, |decision| {
+            decision.score_trace.decided_at
+        });
+        drop_records_before(&mut self.action_uses, window_start, |action_use| {
+            action_use.took_effect_at
+        });
+        drop_records_before(&mut self.motion_ends, window_start, |motion_end| {
+            motion_end.ended_at
+        });
+        drop_records_before(
+            &mut self.flip_flop_times,
+            window_start,
+            |&flip_flopped_at| flip_flopped_at,
+        );
+        drop_records_before(&mut self.perception_changes, window_start, |change| {
+            change.happened_at
+        });
     }
 
     /// The marks `lane` shows, clipped to the timeline's window.
@@ -280,19 +256,11 @@ impl TimelineRecord {
         };
         match lane {
             TimelineLane::Motion => {
-                let ends = self
-                    .motion_spans
-                    .iter()
-                    .skip(1)
-                    .map(|next_span| next_span.started_at)
-                    .chain([now]);
-                let bars = self
-                    .motion_spans
-                    .iter()
-                    .zip(ends)
+                let bars = pair_with_next_start(&self.motion_spans, |span| span.started_at, now)
                     .filter_map(|(span, ended_at)| {
-                        let motion = span.motion?;
-                        let mark = LaneMark::MotionBar { motion };
+                        let mark = LaneMark::MotionBar {
+                            motion: span.motion?,
+                        };
                         Some(lay_out(mark, span.started_at, ended_at))
                     });
                 let end_ticks = self.motion_ends.iter().map(|motion_end| {
@@ -306,25 +274,18 @@ impl TimelineRecord {
                 });
                 bars.chain(end_ticks).chain(flip_flop_ticks).collect()
             }
-            TimelineLane::Action => {
-                let ends = self
-                    .action_uses
-                    .iter()
-                    .skip(1)
-                    .map(|next_use| next_use.took_effect_at)
-                    .chain([now]);
-                self.action_uses
-                    .iter()
-                    .zip(ends)
-                    .filter(|(action_use, _)| action_use.took_effect_at >= window_start)
-                    .map(|(action_use, ended_at)| {
-                        let mark = LaneMark::ActionUse {
-                            key: action_use.key,
-                        };
-                        lay_out(mark, action_use.took_effect_at, ended_at)
-                    })
-                    .collect()
-            }
+            TimelineLane::Action => pair_with_next_start(
+                &self.action_uses,
+                |action_use| action_use.took_effect_at,
+                now,
+            )
+            .map(|(action_use, ended_at)| {
+                let mark = LaneMark::ActionUse {
+                    key: action_use.key,
+                };
+                lay_out(mark, action_use.took_effect_at, ended_at)
+            })
+            .collect(),
             TimelineLane::Perception => self
                 .perception_changes
                 .iter()
@@ -336,6 +297,45 @@ impl TimelineRecord {
                 })
                 .collect(),
         }
+    }
+}
+
+/// Pairs each of `records` with the time the next one starts, or `now` for the last.
+fn pair_with_next_start<T>(
+    records: &VecDeque<T>,
+    start_of: impl Fn(&T) -> f32,
+    now: f32,
+) -> impl Iterator<Item = (&T, f32)> {
+    let ends = records.iter().skip(1).map(start_of).chain([now]);
+    records.iter().zip(ends)
+}
+
+/// Drops the records at the front of `records` that happened before `window_start`.
+fn drop_records_before<T>(
+    records: &mut VecDeque<T>,
+    window_start: f32,
+    happened_at: impl Fn(&T) -> f32,
+) {
+    while records
+        .front()
+        .is_some_and(|record| happened_at(record) < window_start)
+    {
+        records.pop_front();
+    }
+}
+
+/// Drops the records at the front of `records` that a later one replaced by `window_start`,
+/// keeping the one still in effect when the window starts.
+fn drop_records_replaced_before<T>(
+    records: &mut VecDeque<T>,
+    window_start: f32,
+    started_at: impl Fn(&T) -> f32,
+) {
+    while records
+        .get(1)
+        .is_some_and(|next_record| started_at(next_record) <= window_start)
+    {
+        records.pop_front();
     }
 }
 

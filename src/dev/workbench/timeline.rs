@@ -25,6 +25,9 @@ const BAR_TEXT_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
 /// The line closing each bar's right end, so bars of similar colors stay apart.
 const BAR_END_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 
+/// The outline on each side of a tick on the motion lane, so it stands out from bars of any color.
+const TICK_OUTLINE: UiRect = UiRect::horizontal(Val::Px(1.0));
+
 const USE_TICK_WIDTH: Val = Val::Px(2.0);
 
 /// Width of a finite motion's end tick, with its dark outline, in logical pixels.
@@ -240,14 +243,18 @@ fn spawn_lane_mark(commands: &mut Commands, lane: Entity, layout: LaneMarkLayout
     match layout.mark {
         LaneMark::MotionBar { motion } => commands.spawn_scene(motion_bar(lane, layout, motion)),
         LaneMark::MotionEnd { .. } => {
-            commands.spawn_scene(motion_lane_tick(lane, layout, PINK.bright))
+            commands.spawn_scene(overhanging_tick(lane, layout, PINK.bright, TICK_OUTLINE))
         }
-        LaneMark::FlipFlop => commands.spawn_scene(motion_lane_tick(lane, layout, ORANGE.bright)),
+        LaneMark::FlipFlop => {
+            commands.spawn_scene(overhanging_tick(lane, layout, ORANGE.bright, TICK_OUTLINE))
+        }
         LaneMark::ActionUse { key } => commands.spawn_scene(action_use_tick(lane, layout, key)),
         LaneMark::Perception { change } => {
             commands.spawn_scene(perception_glyph(lane, layout, change))
         }
-        LaneMark::ScrubCursor => commands.spawn_scene(scrub_cursor(lane, layout)),
+        LaneMark::ScrubCursor => {
+            commands.spawn_scene(overhanging_tick(lane, layout, BLUE.bright, UiRect::ZERO))
+        }
     };
 }
 
@@ -379,7 +386,13 @@ fn motion_bar(lane: Entity, layout: LaneMarkLayout, motion: MotionKey) -> impl S
     }
 }
 
-fn motion_lane_tick(lane: Entity, layout: LaneMarkLayout, color: Color) -> impl Scene {
+/// A tick reaching [`LANE_OVERHANG`] past its lane above and below, with a dark `outline`.
+fn overhanging_tick(
+    lane: Entity,
+    layout: LaneMarkLayout,
+    color: Color,
+    outline: UiRect,
+) -> impl Scene {
     bsn! {
         ~{layout.mark}
         ChildOf(lane)
@@ -390,27 +403,10 @@ fn motion_lane_tick(lane: Entity, layout: LaneMarkLayout, color: Color) -> impl 
             top: px(-LANE_OVERHANG),
             height: px(LANE_HEIGHT + 2.0 * LANE_OVERHANG),
             margin: {layout.centering_margin()},
-            border: UiRect::horizontal(px(1)),
+            border: {outline},
         }
         BackgroundColor(color)
         BorderColor::all(BAR_END_COLOR)
-        Pickable::IGNORE
-    }
-}
-
-fn scrub_cursor(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
-    bsn! {
-        ~{layout.mark}
-        ChildOf(lane)
-        Node {
-            position_type: PositionType::Absolute,
-            left: {layout.node_left()},
-            width: {layout.node_width()},
-            top: px(-LANE_OVERHANG),
-            height: px(LANE_HEIGHT + 2.0 * LANE_OVERHANG),
-            margin: {layout.centering_margin()},
-        }
-        BackgroundColor({BLUE.bright})
         Pickable::IGNORE
     }
 }
@@ -458,5 +454,6 @@ fn perception_glyph(lane: Entity, layout: LaneMarkLayout, change: PerceptionChan
             width: {layout.node_width()},
             margin: {layout.centering_margin()},
         }
+        Pickable::IGNORE
     }
 }

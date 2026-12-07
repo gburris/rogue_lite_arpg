@@ -3,9 +3,8 @@ use bevy::feathers::constants::size;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::behavior_list::{InspectorDecisions, format_trace_value};
 use super::colors::BLUE;
-use super::inspector::Inspector;
+use super::inspector::{Inspector, InspectorDecisions, format_trace_value};
 use super::widgets::{dim_mono_text, set_shown_if_changed, set_text_if_changed};
 use crate::interval::Interval;
 use crate::prelude::*;

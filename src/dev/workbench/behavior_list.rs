@@ -1,4 +1,3 @@
-use bevy::ecs::system::SystemParam;
 use bevy::feathers::constants::size;
 use bevy::prelude::*;
 
@@ -7,9 +6,7 @@ use super::collapsible::{
 };
 use super::colors::{BLUE, ORANGE};
 use super::consideration_row::consideration_row;
-use super::inspector::Inspector;
-use super::timeline::TimelineScrub;
-use super::timeline_record::{RecordedDecision, TimelineRecord};
+use super::inspector::{InspectorDecisions, format_trace_value};
 use super::widgets::{
     Meter, TextTone, dim_label, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
     set_text_if_changed,
@@ -77,89 +74,6 @@ impl BehaviorRowText {
 /// The behavior section's status: how long ago the inspected character last decided.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct DecisionAge;
-
-/// The inspected character's decisions, live and recorded by its timeline. Systems that read it
-/// skip while no character is inspected.
-#[derive(SystemParam)]
-pub(super) struct InspectorDecisions<'w, 's> {
-    inspected_character:
-        Single<'w, 's, (&'static Brain, Option<&'static ScoreTrace>), With<Inspector>>,
-    scrubbed_timelines: Query<'w, 's, (&'static TimelineRecord, &'static TimelineScrub)>,
-    virtual_time: Res<'w, Time<Virtual>>,
-}
-
-impl InspectorDecisions<'_, '_> {
-    /// The decision the inspector shows: the one the timeline is scrubbed to, or else the
-    /// inspected character's last.
-    pub(super) fn shown(&self) -> ShownDecision<'_> {
-        let (brain, live_score_trace) = *self.inspected_character;
-        ShownDecision {
-            brain,
-            live_score_trace,
-            scrubbed_decision: self
-                .scrubbed_timelines
-                .iter()
-                .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub.time)),
-            now: self.virtual_time.elapsed_secs(),
-        }
-    }
-}
-
-/// The decision the inspector shows; see [`InspectorDecisions::shown`].
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ShownDecision<'a> {
-    brain: &'a Brain,
-    live_score_trace: Option<&'a ScoreTrace>,
-    scrubbed_decision: Option<&'a RecordedDecision>,
-    now: f32,
-}
-
-impl<'a> ShownDecision<'a> {
-    pub(super) fn brain(self) -> &'a Brain {
-        self.brain
-    }
-
-    pub(super) fn is_scrubbed(self) -> bool {
-        self.scrubbed_decision.is_some()
-    }
-
-    pub(super) fn score_trace(self) -> Option<&'a ScoreTrace> {
-        self.scrubbed_decision
-            .map(|decision| &decision.score_trace)
-            .or(self.live_score_trace)
-    }
-
-    /// Seconds of game time since the decision; `None` before the brain first decides.
-    pub(super) fn age(self) -> Option<f32> {
-        self.score_trace()
-            .filter(|score_trace| !score_trace.behavior_explanations.is_empty())
-            .map(|score_trace| self.now - score_trace.decided_at)
-    }
-
-    /// How behavior `index` scored in the decision.
-    pub(super) fn explanation(self, index: usize) -> Option<&'a BehaviorScoreExplanation> {
-        self.score_trace()
-            .and_then(|score_trace| score_trace.behavior_explanations.get(index))
-    }
-
-    /// How long behavior `index` had been running when the decision was shown; `None` unless it
-    /// was running.
-    pub(super) fn running_duration(self, index: usize) -> Option<f32> {
-        let name = self.brain.definition().behaviors[index].name;
-        match self.scrubbed_decision {
-            Some(decision) => decision
-                .running_behaviors
-                .iter()
-                .find(|running| running.name == name)
-                .map(|running| decision.score_trace.decided_at - running.started_at),
-            None => self
-                .brain
-                .list_running_behaviors()
-                .find(|running| running.name == name)
-                .map(|running| self.now - running.started_at),
-        }
-    }
-}
 
 /// What a behavior row shows of its behavior.
 #[derive(Clone, Copy, Debug)]
@@ -551,14 +465,4 @@ fn describe_weakest_consideration(explanation: &BehaviorScoreExplanation) -> Str
         .min_by(|(_, score), (_, other_score)| score.total_cmp(other_score))
         .map(|(name, score)| format!("low: {name} {score:.2}"))
         .unwrap_or_default()
-}
-
-/// A score or input as the inspector shows it: `none` when missing, and `far` when out of reach,
-/// which a reach fraction reports as `f32::MAX`.
-pub(super) fn format_trace_value(value: Option<f32>) -> String {
-    match value {
-        None => "none".to_owned(),
-        Some(value) if value >= f32::MAX => "far".to_owned(),
-        Some(value) => format!("{value:.2}"),
-    }
 }

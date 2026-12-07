@@ -43,17 +43,20 @@ const PANEL_REFRESH_INTERVAL: Duration = Duration::from_millis(100);
 pub(super) fn plugin(app: &mut App) {
     // Before the settings load, so the file fills it in.
     app.init_resource::<LayerSettings>();
+    // A leaf with gizmo groups, observers or systems outside `Update` registers them in its own
+    // plugin, along with its systems that need no order. The chains below order the panels'
+    // systems across leaves.
     app.add_plugins((
         FeathersPlugins,
         PhysicsDebugPlugin,
         SettingsPlugin::new(SETTINGS_APP_NAME),
+        cooldown_wheel::plugin,
         gizmos::plugin,
         motion_gizmos::plugin,
         timeline_record::plugin,
         tags::plugin,
     ))
     .insert_resource(UiTheme(create_dark_theme()))
-    .add_observer(cooldown_wheel::on_action_took_effect)
     .configure_sets(
         Update,
         PanelRefreshSystems
@@ -93,7 +96,6 @@ pub(super) fn plugin(app: &mut App) {
                 toggle::match_combat_controls_to_workbench,
                 selection::draw_selected_character_ring,
                 hint_list::highlight_hovered_hint,
-                cooldown_wheel::tick_use_flashes,
             )
                 .in_set(InGameSystems::HudOverlay),
             (

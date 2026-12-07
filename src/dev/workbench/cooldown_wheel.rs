@@ -177,9 +177,14 @@ pub(super) fn refresh_cooldown_wheels(
     }
 }
 
+pub(super) fn plugin(app: &mut App) {
+    app.add_observer(on_action_took_effect)
+        .add_systems(Update, tick_use_flashes.in_set(InGameSystems::HudOverlay));
+}
+
 /// Starts a [`UseFlash`] on the action source of each use that takes effect for a character with a
 /// brain, while the Activity layer is shown.
-pub(super) fn on_action_took_effect(
+fn on_action_took_effect(
     took_effect: On<ActionTookEffect>,
     mut commands: Commands,
     layer_settings: Res<LayerSettings>,
@@ -196,7 +201,7 @@ pub(super) fn on_action_took_effect(
 }
 
 /// Removes each [`UseFlash`] once it has run out.
-pub(super) fn tick_use_flashes(
+fn tick_use_flashes(
     mut commands: Commands,
     time: Res<Time>,
     mut use_flashes: Query<(Entity, &mut UseFlash)>,

@@ -5,7 +5,9 @@ use bevy::prelude::*;
 use super::collapsible::collapsible_panel;
 use super::colors::{BLUE, ORANGE, PINK, motion_color};
 use super::inspector::InspectorOf;
-use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
+use super::timeline_record::{
+    PerceptionChange, TIMELINE_SPAN, TimelineRecord, fraction_of_window, time_at_fraction_of_window,
+};
 use super::widgets::{dim_label, mono_text, row_name};
 use crate::prelude::*;
 
@@ -25,17 +27,21 @@ const BAR_END_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 
 const USE_TICK_WIDTH: Val = Val::Px(2.0);
 
-/// Width of a finite motion's end tick, with its dark outline.
-const MOTION_END_TICK_WIDTH: Val = Val::Px(4.0);
+/// Width of a finite motion's end tick, with its dark outline, in logical pixels.
+const MOTION_END_TICK_WIDTH: f32 = 4.0;
 
-/// How far a finite motion's end tick or the scrub cursor reaches above and below its lane, in
-/// logical pixels, so it stands out from bars of any color.
+/// How far the ticks on the motion lane and the scrub cursor reach above and below their lane, in
+/// logical pixels, so they stand out from bars of any color.
 const LANE_OVERHANG: f32 = 3.0;
 
-const SCRUB_CURSOR_WIDTH: Val = Val::Px(2.0);
+/// Width of the scrub cursor, in logical pixels.
+const SCRUB_CURSOR_WIDTH: f32 = 2.0;
 
-/// Width of a flip-flop tick, with its dark outline.
-const FLIP_FLOP_TICK_WIDTH: Val = Val::Px(5.0);
+/// Width of a flip-flop tick, with its dark outline, in logical pixels.
+const FLIP_FLOP_TICK_WIDTH: f32 = 5.0;
+
+/// The legend's glyph for a tick.
+const TICK_GLYPH: &str = "\u{2502}";
 
 /// Width of the box a perception glyph is centered in, in logical pixels.
 const PERCEPTION_GLYPH_WIDTH: f32 = 10.0;
@@ -74,7 +80,7 @@ pub(super) enum LaneMark {
     /// A tick where a finite motion ended, drawn over the bars.
     MotionEnd { motion: MotionKey },
     /// A tick where the motion behavior flip-flopped; see
-    /// [`FlipFlopped`](super::flip_flop::FlipFlopped).
+    /// [`TimelineRecord::record_motion_behavior`].
     FlipFlop,
     /// A tick where a use took effect, named until the next one.
     ActionUse { key: ActionKey },
@@ -105,15 +111,28 @@ impl LaneMarkLayout {
         percent(self.left * 100.0)
     }
 
-    /// A perception glyph keeps its own width; the other marks span their stretch of the lane.
+    /// Bars and use ticks span their stretch of the lane; the other marks keep a fixed width.
     fn node_width(self) -> Val {
-        match self.mark {
-            LaneMark::MotionBar { .. } | LaneMark::ActionUse { .. } => percent(self.width * 100.0),
-            LaneMark::MotionEnd { .. } => MOTION_END_TICK_WIDTH,
-            LaneMark::FlipFlop => FLIP_FLOP_TICK_WIDTH,
-            LaneMark::ScrubCursor => SCRUB_CURSOR_WIDTH,
-            LaneMark::Perception { .. } => px(PERCEPTION_GLYPH_WIDTH),
+        match self.fixed_width() {
+            Some(fixed_width) => px(fixed_width),
+            None => percent(self.width * 100.0),
         }
+    }
+
+    /// The width in logical pixels of a mark that keeps one, whatever its stretch of the lane.
+    fn fixed_width(self) -> Option<f32> {
+        match self.mark {
+            LaneMark::MotionBar { .. } | LaneMark::ActionUse { .. } => None,
+            LaneMark::MotionEnd { .. } => Some(MOTION_END_TICK_WIDTH),
+            LaneMark::FlipFlop => Some(FLIP_FLOP_TICK_WIDTH),
+            LaneMark::ScrubCursor => Some(SCRUB_CURSOR_WIDTH),
+            LaneMark::Perception { .. } => Some(PERCEPTION_GLYPH_WIDTH),
+        }
+    }
+
+    /// The left margin that centers a fixed-width mark on its moment.
+    fn centering_margin(self) -> UiRect {
+        UiRect::left(px(-self.fixed_width().unwrap_or(0.0) / 2.0))
     }
 }
 
@@ -137,7 +156,7 @@ fn on_lane_pressed(
     let lane_width = lane_node.size().x * to_logical;
     let lane_left = lane_transform.translation.x * to_logical - lane_width / 2.0;
     let fraction = ((press.pointer.position.x - lane_left) / lane_width).clamp(0.0, 1.0);
-    let time = virtual_time.elapsed_secs() - TIMELINE_SPAN * (1.0 - fraction);
+    let time = time_at_fraction_of_window(fraction, virtual_time.elapsed_secs());
     for timeline in &timelines {
         commands.entity(timeline).insert(TimelineScrub { time });
     }
@@ -184,7 +203,7 @@ pub(super) fn refresh_timeline(
     let (timeline_record, scrub) = *timeline;
     let scrub_cursor = scrub.map(|scrub| LaneMarkLayout {
         mark: LaneMark::ScrubCursor,
-        left: (scrub.time - (now - TIMELINE_SPAN)) / TIMELINE_SPAN,
+        left: fraction_of_window(scrub.time, now),
         width: 0.0,
     });
     for (lane, &timeline_lane, marks) in &lanes {
@@ -260,11 +279,11 @@ fn timeline_panel(dock: Entity, inspector: Entity) -> impl Scene {
                 flex_wrap: FlexWrap::Wrap,
             }
             Children [
-                @legend_entry("\u{2502}", PINK.bright, "finite motion ended")
+                @legend_entry(TICK_GLYPH, PINK.bright, "finite motion ended")
                 --
-                @legend_entry("\u{2502}", ORANGE.bright, "flip-flop")
+                @legend_entry(TICK_GLYPH, ORANGE.bright, "flip-flop")
                 --
-                @legend_entry("\u{2502}", Color::WHITE, "action took effect")
+                @legend_entry(TICK_GLYPH, Color::WHITE, "action took effect")
                 --
                 @legend_entry(
                     PerceptionChange::Noticed.glyph(),
@@ -370,7 +389,7 @@ fn motion_lane_tick(lane: Entity, layout: LaneMarkLayout, color: Color) -> impl 
             width: {layout.node_width()},
             top: px(-LANE_OVERHANG),
             height: px(LANE_HEIGHT + 2.0 * LANE_OVERHANG),
-            margin: UiRect::left(px(-2)),
+            margin: {layout.centering_margin()},
             border: UiRect::horizontal(px(1)),
         }
         BackgroundColor(color)
@@ -389,7 +408,7 @@ fn scrub_cursor(lane: Entity, layout: LaneMarkLayout) -> impl Scene {
             width: {layout.node_width()},
             top: px(-LANE_OVERHANG),
             height: px(LANE_HEIGHT + 2.0 * LANE_OVERHANG),
-            margin: UiRect::left(px(-1)),
+            margin: {layout.centering_margin()},
         }
         BackgroundColor({BLUE.bright})
         Pickable::IGNORE
@@ -437,7 +456,7 @@ fn perception_glyph(lane: Entity, layout: LaneMarkLayout, change: PerceptionChan
             position_type: PositionType::Absolute,
             left: {layout.node_left()},
             width: {layout.node_width()},
-            margin: UiRect::left(px(-PERCEPTION_GLYPH_WIDTH / 2.0)),
+            margin: {layout.centering_margin()},
         }
     }
 }

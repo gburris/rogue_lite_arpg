@@ -69,9 +69,8 @@ impl OrbitProgress {
     /// step.
     #[cfg(feature = "dev")]
     pub(super) fn held_distance(&self, orbit: &Orbit) -> Option<f32> {
-        let range = orbit.distance_range;
         self.direction
-            .map(|_| range.min().midpoint(range.max()) + self.distance_offset)
+            .map(|_| orbit.distance_range.center() + self.distance_offset)
     }
 
     fn roll_distance_offset(&mut self, orbit: &Orbit) {

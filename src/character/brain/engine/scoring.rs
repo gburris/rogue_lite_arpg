@@ -21,6 +21,11 @@ impl<V: BrainVocabulary> Consideration<V> {
         }
     }
 
+    #[cfg(feature = "dev")]
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
     /// The score for a present `raw` input, before its behavior starts or, with `is_current`,
     /// while it holds a slot; `None` when the score mapping rejects `raw`.
     #[cfg(feature = "dev")]
@@ -29,8 +34,8 @@ impl<V: BrainVocabulary> Consideration<V> {
     }
 
     /// The raw inputs worth plotting: a curve's range, or the stretch around a threshold's enter
-    /// and exit points, with a margin on each side of their gap or half the larger point's size,
-    /// whichever is wider.
+    /// and exit points, with a margin on each side that is the widest of their gap, half the larger
+    /// point's magnitude, and `MIN_THRESHOLD_MARGIN`.
     #[cfg(feature = "dev")]
     pub fn plotted_input_span(&self) -> Interval {
         const MIN_THRESHOLD_MARGIN: f32 = 0.5;
@@ -186,12 +191,14 @@ pub struct ConsiderationScoreExplanation<V: BrainVocabulary> {
     pub score: Option<f32>,
 }
 
-/// How one behavior scored, for the debug trace: why it sat out, if it did, and its final score
-/// with `momentum` applied (`None` when invalid). A behavior that sat out is scored too, so the
-/// trace shows how close it came.
+/// How one behavior scored, for the debug trace: why it sat out, if it did, whether it held a
+/// slot going into the decision (`is_current`), and its final score with `momentum` applied
+/// (`None` when invalid). A behavior that sat out is scored too, so the trace shows how close it
+/// came.
 #[derive(Clone, Debug)]
 pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
     pub skipped: Option<SkipReason>,
+    pub is_current: bool,
     pub score: Option<f32>,
     pub momentum: f32,
     pub considerations: Vec<ConsiderationScoreExplanation<V>>,
@@ -227,6 +234,7 @@ pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
         .collect();
     BehaviorScoreExplanation {
         skipped,
+        is_current,
         score: combine_consideration_scores(
             behavior.weight,
             considerations.iter().map(|explanation| explanation.score),

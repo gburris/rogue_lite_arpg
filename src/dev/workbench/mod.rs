@@ -4,13 +4,11 @@ mod collapsible;
 mod colors;
 mod consideration_row;
 mod cooldown_wheel;
-mod flip_flop;
 mod gizmos;
 mod hint_list;
 mod inspector;
 mod layers;
 mod motion_gizmos;
-mod reach_gizmos;
 mod sandbox_panels;
 mod selection;
 mod tags;
@@ -50,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
         PhysicsDebugPlugin,
         SettingsPlugin::new(SETTINGS_APP_NAME),
         gizmos::plugin,
-        flip_flop::plugin,
+        motion_gizmos::plugin,
         timeline_record::plugin,
         tags::plugin,
     ))
@@ -107,7 +105,7 @@ pub(super) fn plugin(app: &mut App) {
                     inspector::match_inspector_to_selection,
                     inspector::match_score_trace_to_inspector,
                     timeline::match_timeline_to_inspector,
-                    consideration_row::draw_curve_plots,
+                    consideration_row::add_curve_plot_images,
                     timeline::clear_scrub_unless_paused,
                     inspector::match_character_sliders_to_inspected_character,
                     (

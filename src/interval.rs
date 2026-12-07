@@ -22,9 +22,13 @@ impl Interval {
         self.min
     }
 
-    #[cfg(feature = "dev")]
     pub const fn max(self) -> f32 {
         self.max
+    }
+
+    /// The point halfway between `min` and `max`.
+    pub fn center(self) -> f32 {
+        self.min.midpoint(self.max)
     }
 
     /// Both bounds multiplied by `factor`, which must be positive to keep `min < max`.
@@ -55,7 +59,7 @@ impl Interval {
     /// Offset from the center as a fraction of the half-width, clamped to `-1.0..=1.0`.
     pub fn center_error(self, value: f32) -> f32 {
         let half_width = (self.max - self.min) * 0.5;
-        ((value - self.min.midpoint(self.max)) / half_width).clamp(-1.0, 1.0)
+        ((value - self.center()) / half_width).clamp(-1.0, 1.0)
     }
 
     /// The value `fraction` of the way from `min` to `max`.

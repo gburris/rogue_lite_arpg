@@ -3,7 +3,6 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED};
-use super::flip_flop::FlipFlopped;
 use super::inspector::Inspector;
 use super::timeline::{LaneMark, LaneMarkLayout, TimelineLane};
 use crate::prelude::*;
@@ -11,12 +10,27 @@ use crate::prelude::*;
 /// Seconds of game time the timeline shows, ending now.
 pub(super) const TIMELINE_SPAN: f32 = 12.0;
 
+/// Longest a motion behavior can hold the slot before the behavior it replaced wins it back, for
+/// the two swaps to count as a flip-flop, in seconds of game time.
+const FLIP_FLOP_WINDOW: f32 = 0.6;
+
+/// Where `time` falls in the timeline's window ending at `now`: 0 at its start and 1 at `now`.
+pub(super) fn fraction_of_window(time: f32, now: f32) -> f32 {
+    (time - (now - TIMELINE_SPAN)) / TIMELINE_SPAN
+}
+
+/// The time `fraction` of the way through the timeline's window ending at `now`.
+pub(super) fn time_at_fraction_of_window(fraction: f32, now: f32) -> f32 {
+    now - TIMELINE_SPAN * (1.0 - fraction)
+}
+
 /// What happened to the inspected character over the last [`TIMELINE_SPAN`] seconds, recorded from
 /// when its timeline panel opened.
 #[derive(Component, Clone, Debug, Default)]
 pub(super) struct TimelineRecord {
     motion_spans: VecDeque<MotionSpan>,
     motion_ends: VecDeque<RecordedMotionEnd>,
+    recent_motion_behaviors: VecDeque<Option<HeldMotionBehavior>>,
     flip_flop_times: VecDeque<f32>,
     action_uses: VecDeque<RecordedActionUse>,
     perception_changes: VecDeque<RecordedPerceptionChange>,
@@ -123,6 +137,36 @@ impl TimelineRecord {
         });
     }
 
+    /// Adds the brain's motion behavior, or `None` for an empty slot, when it differs from the
+    /// last one, and notes a flip-flop when the brain swapped a behavior out and back in within
+    /// [`FLIP_FLOP_WINDOW`]. An empty slot or a committed behavior among the three doesn't count,
+    /// since those end when the game finishes a motion or use, not by a decision.
+    fn record_motion_behavior(&mut self, behavior: Option<HeldMotionBehavior>, now: f32) {
+        let name = behavior.map(|held| held.name);
+        if self
+            .recent_motion_behaviors
+            .back()
+            .is_some_and(|last| last.map(|held| held.name) == name)
+        {
+            return;
+        }
+        self.recent_motion_behaviors.push_back(behavior);
+        if self.recent_motion_behaviors.len() > 3 {
+            self.recent_motion_behaviors.pop_front();
+        }
+        let &mut [Some(first), Some(middle), Some(last)] =
+            self.recent_motion_behaviors.make_contiguous()
+        else {
+            return;
+        };
+        let is_flip_flop = [first, middle, last].iter().all(|held| !held.is_committed)
+            && first.name == last.name
+            && last.started_at - middle.started_at <= FLIP_FLOP_WINDOW;
+        if is_flip_flop {
+            self.flip_flop_times.push_back(now);
+        }
+    }
+
     /// Copies `score_trace` when it holds a decision newer than the last one recorded. Recording
     /// runs once a frame, so of several decisions in one frame only the last is kept.
     fn record_decision(&mut self, score_trace: &ScoreTrace, brain: &Brain) {
@@ -149,10 +193,6 @@ impl TimelineRecord {
             .iter()
             .rev()
             .find(|decision| decision.score_trace.decided_at <= time)
-    }
-
-    fn record_flip_flop(&mut self, now: f32) {
-        self.flip_flop_times.push_back(now);
     }
 
     fn record_action_use(&mut self, key: ActionKey, now: f32) {
@@ -227,7 +267,7 @@ impl TimelineRecord {
             let shown_start = started_at.max(window_start);
             LaneMarkLayout {
                 mark,
-                left: (shown_start - window_start) / TIMELINE_SPAN,
+                left: fraction_of_window(shown_start, now),
                 width: (ended_at - shown_start) / TIMELINE_SPAN,
             }
         };
@@ -342,18 +382,17 @@ fn list_perception_changes(
 pub(super) fn plugin(app: &mut App) {
     app.add_observer(on_action_took_effect)
         .add_observer(on_motion_finished)
-        .add_observer(on_flip_flopped)
         .add_systems(Update, record_timeline.in_set(InGameSystems::Measure));
 }
 
-/// Records the inspected character's motion, its hint about the player and its decisions in its
-/// [`TimelineRecord`].
+/// Records the inspected character's motion and motion behavior, its hint about the player and
+/// its decisions in its [`TimelineRecord`].
 fn record_timeline(
     virtual_time: Res<Time<Virtual>>,
     inspected_character: Single<(Entity, &Brain, Option<&ScoreTrace>), With<Inspector>>,
     players: Query<(), With<Player>>,
     known_targets: KnownTargets,
-    mut timeline_records: Query<&mut TimelineRecord>,
+    mut timeline_record: Single<&mut TimelineRecord>,
 ) {
     let (character, brain, score_trace) = *inspected_character;
     let now = virtual_time.elapsed_secs();
@@ -364,14 +403,13 @@ fn record_timeline(
             is_in_sight: hint.is_in_sight(),
             is_recently_hit: hint.is_recently_hit(),
         });
-    for mut timeline_record in &mut timeline_records {
-        timeline_record.record_motion(brain.motion(), now);
-        timeline_record.record_player_hint(player_hint, now);
-        if let Some(score_trace) = score_trace {
-            timeline_record.record_decision(score_trace, brain);
-        }
-        timeline_record.drop_records_before_window(now);
+    timeline_record.record_motion(brain.motion(), now);
+    timeline_record.record_motion_behavior(brain.motion_behavior(), now);
+    timeline_record.record_player_hint(player_hint, now);
+    if let Some(score_trace) = score_trace {
+        timeline_record.record_decision(score_trace, brain);
     }
+    timeline_record.drop_records_before_window(now);
 }
 
 /// Records a finite motion of the inspected character that ended.
@@ -379,28 +417,10 @@ fn on_motion_finished(
     finished: On<MotionFinished>,
     virtual_time: Res<Time<Virtual>>,
     inspected_characters: Query<(), With<Inspector>>,
-    mut timeline_records: Query<&mut TimelineRecord>,
+    mut timeline_record: Single<&mut TimelineRecord>,
 ) {
-    if !inspected_characters.contains(finished.character) {
-        return;
-    }
-    for mut timeline_record in &mut timeline_records {
+    if inspected_characters.contains(finished.character) {
         timeline_record.record_motion_end(finished.key, virtual_time.elapsed_secs());
-    }
-}
-
-/// Records a flip-flop of the inspected character.
-fn on_flip_flopped(
-    flip_flopped: On<FlipFlopped>,
-    virtual_time: Res<Time<Virtual>>,
-    inspected_characters: Query<(), With<Inspector>>,
-    mut timeline_records: Query<&mut TimelineRecord>,
-) {
-    if !inspected_characters.contains(flip_flopped.character) {
-        return;
-    }
-    for mut timeline_record in &mut timeline_records {
-        timeline_record.record_flip_flop(virtual_time.elapsed_secs());
     }
 }
 
@@ -409,12 +429,9 @@ fn on_action_took_effect(
     took_effect: On<ActionTookEffect>,
     virtual_time: Res<Time<Virtual>>,
     inspected_characters: Query<(), With<Inspector>>,
-    mut timeline_records: Query<&mut TimelineRecord>,
+    mut timeline_record: Single<&mut TimelineRecord>,
 ) {
-    if !inspected_characters.contains(took_effect.holder) {
-        return;
-    }
-    for mut timeline_record in &mut timeline_records {
+    if inspected_characters.contains(took_effect.holder) {
         timeline_record.record_action_use(took_effect.key, virtual_time.elapsed_secs());
     }
 }

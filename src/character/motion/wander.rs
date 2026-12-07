@@ -59,7 +59,7 @@ impl WanderProgress {
     /// Where the walk under way ends, walking from `position` at the wander's share of
     /// `max_speed` until `now` reaches its end; `None` while pausing.
     #[cfg(feature = "dev")]
-    pub(super) fn find_walk_destination(
+    pub(super) fn find_walk_end_point(
         &self,
         wander: &Wander,
         position: Vec2,

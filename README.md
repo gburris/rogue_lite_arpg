@@ -476,9 +476,9 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
 
 - **Layers** shows or hides each debug layer. The Motion layer draws an arrow in the motion's
   color for the velocity each character's motion asks for, and a white one for the velocity it
-  moves at, and where the motion is going: an orbit's circle, a dash's or walk's end, or a
-  swoop's curve. The Reach layer rings each character at the reach of each of its action and motion
-  sources. The Home layer draws each home area and its arrival radius, with a line home while a
+  moves at. It also draws where the motion is going: an orbit's circle, a dash's or walk's end,
+  or a swoop's curve. The Reach layer rings each character at the reach of each of its action and
+  motion sources. The Home layer draws each home area and its arrival radius, with a line home while a
   character returns.
 - **Spawn** picks an enemy kind. While one is picked, clicking the world places that enemy, and
   holding the button keeps placing more under the mouse.

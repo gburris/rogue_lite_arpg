@@ -34,20 +34,20 @@ const CONSIDERATION_NAME_COLUMNS: usize = 18;
 /// its curve, with a dot at the input.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct ConsiderationRow {
-    behavior: usize,
-    consideration: usize,
+    behavior_index: usize,
+    consideration_index: usize,
 }
 
 /// The text of a [`ConsiderationRow`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct ConsiderationText;
 
-/// The plot of a [`ConsiderationRow`]'s curve; see [`draw_curve_plots`].
+/// The plot of a [`ConsiderationRow`]'s curve; see [`add_curve_plot_images`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct CurvePlot;
 
-/// A [`CurvePlot`]'s images: `entering` shows until its behavior starts, and `held` while it
-/// holds a slot. They differ for a threshold with hysteresis.
+/// A [`CurvePlot`]'s images: `entering` for a decision its behavior went into without a slot, and
+/// `held` for one it went into holding a slot. They differ for a threshold with hysteresis.
 #[derive(Component, Clone, Debug)]
 pub(super) struct CurvePlotImages {
     entering: Handle<Image>,
@@ -59,7 +59,7 @@ pub(super) struct CurvePlotImages {
 pub(super) struct CurveDot;
 
 /// Gives each new [`CurvePlot`] images of its consideration's curve.
-pub(super) fn draw_curve_plots(
+pub(super) fn add_curve_plot_images(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     inspected_brain: Single<&Brain, With<Inspector>>,
@@ -73,9 +73,9 @@ pub(super) fn draw_curve_plots(
             .ok()
             .and_then(|row| {
                 behaviors
-                    .get(row.behavior)?
+                    .get(row.behavior_index)?
                     .considerations()
-                    .get(row.consideration)
+                    .get(row.consideration_index)
             })
         else {
             continue;
@@ -93,8 +93,8 @@ pub(super) fn draw_curve_plots(
     }
 }
 
-/// Refreshes each consideration row from the shown decision: its text, the plot of the curve its
-/// behavior scored on, and the dot at its input.
+/// Refreshes each consideration row from the shown decision: its text, the plot of the curve the
+/// decision scored it on, and the dot at its input.
 pub(super) fn refresh_consideration_rows(
     shown_decision: ShownDecision,
     consideration_rows: Query<(&ConsiderationRow, &Children)>,
@@ -105,22 +105,23 @@ pub(super) fn refresh_consideration_rows(
     let behaviors = shown_decision.brain().definition().behaviors;
     for (row, row_parts) in &consideration_rows {
         let Some(consideration) = behaviors
-            .get(row.behavior)
-            .and_then(|behavior| behavior.considerations().get(row.consideration))
+            .get(row.behavior_index)
+            .and_then(|behavior| behavior.considerations().get(row.consideration_index))
         else {
             continue;
         };
-        let explanation = shown_decision
-            .explanation(row.behavior)
-            .and_then(|explanation| explanation.considerations.get(row.consideration));
+        let behavior_explanation = shown_decision.explanation(row.behavior_index);
+        let explanation = behavior_explanation
+            .and_then(|explanation| explanation.considerations.get(row.consideration_index));
         let raw = explanation.and_then(|explanation| explanation.raw);
         let score = explanation.and_then(|explanation| explanation.score);
+        let was_current = behavior_explanation.is_some_and(|explanation| explanation.is_current);
         for row_part in row_parts {
             if let Ok(mut text) = texts.get_mut(*row_part) {
-                let name = explanation.map_or("", |explanation| explanation.name);
-                set_text_if_changed(&mut text, &describe_consideration(name, raw, score));
+                let description = describe_consideration(consideration.name(), score, raw);
+                set_text_if_changed(&mut text, &description);
             } else if let Ok((plot_images, mut image_node, plot_parts)) = plots.get_mut(*row_part) {
-                let shown_image = if shown_decision.is_running(row.behavior) {
+                let shown_image = if was_current {
                     &plot_images.held
                 } else {
                     &plot_images.entering
@@ -128,9 +129,9 @@ pub(super) fn refresh_consideration_rows(
                 if image_node.image != *shown_image {
                     image_node.image = shown_image.clone();
                 }
+                let span = consideration.plotted_input_span();
                 for plot_part in plot_parts {
                     if let Ok(mut dot_node) = dots.get_mut(*plot_part) {
-                        let span = consideration.plotted_input_span();
                         place_curve_dot(&mut dot_node, span, raw, score);
                     }
                 }
@@ -139,11 +140,15 @@ pub(super) fn refresh_consideration_rows(
     }
 }
 
-/// The row of consideration `consideration` of behavior `behavior`, filled in by
+/// The row of consideration `consideration_index` of behavior `behavior_index`, filled in by
 /// [`refresh_consideration_rows`].
-pub(super) fn consideration_row(behavior: usize, consideration: usize) -> impl Scene {
+pub(super) fn consideration_row(behavior_index: usize, consideration_index: usize) -> impl Scene {
+    let row = ConsiderationRow {
+        behavior_index,
+        consideration_index,
+    };
     bsn! {
-        ~{ConsiderationRow { behavior, consideration }}
+        ~{row}
         Node {
             align_items: AlignItems::Center,
             column_gap: px(6),
@@ -181,7 +186,7 @@ pub(super) fn consideration_row(behavior: usize, consideration: usize) -> impl S
 }
 
 /// A consideration's name and score, then the raw input it scored.
-fn describe_consideration(name: &str, raw: Option<f32>, score: Option<f32>) -> String {
+fn describe_consideration(name: &str, score: Option<f32>, raw: Option<f32>) -> String {
     format!(
         "{name:<CONSIDERATION_NAME_COLUMNS$.CONSIDERATION_NAME_COLUMNS$}{:>5}\ninput {}",
         format_trace_value(score),

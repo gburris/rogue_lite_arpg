@@ -5,8 +5,7 @@ use bevy::prelude::*;
 
 use super::colors::{GRAY, GREEN, RED, SLATE, fade, motion_color, read_awareness};
 use super::layers::{DebugLayer, layer_is_shown};
-use super::motion_gizmos::{self, HomeGizmos, MotionGizmos};
-use super::reach_gizmos::{self, ReachGizmos};
+use super::motion_gizmos::{HomeGizmos, MotionGizmos, ReachGizmos};
 use super::selection::Selection;
 use crate::prelude::*;
 
@@ -83,9 +82,6 @@ pub(super) fn plugin(app: &mut App) {
         .init_gizmo_group::<HintGizmos>()
         .init_gizmo_group::<UntrackedHintGizmos>()
         .init_gizmo_group::<ActivityRingGizmos>()
-        .init_gizmo_group::<MotionGizmos>()
-        .init_gizmo_group::<HomeGizmos>()
-        .init_gizmo_group::<ReachGizmos>()
         .init_gizmo_group::<SelectionGizmos>()
         .add_systems(Startup, style_gizmo_groups)
         .add_systems(
@@ -93,14 +89,6 @@ pub(super) fn plugin(app: &mut App) {
             (
                 draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
                 draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                (
-                    motion_gizmos::draw_motion_paths,
-                    motion_gizmos::draw_motion_arrows,
-                )
-                    .chain()
-                    .run_if(layer_is_shown(DebugLayer::Motion)),
-                reach_gizmos::draw_reach_rings.run_if(layer_is_shown(DebugLayer::Reach)),
-                motion_gizmos::draw_home_areas.run_if(layer_is_shown(DebugLayer::Home)),
                 draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
             )
                 .in_set(InGameSystems::HudOverlay),

@@ -57,6 +57,15 @@ pub(super) enum BehaviorRowText {
     Momentum,
 }
 
+impl BehaviorRowText {
+    fn hides_when_empty(self) -> bool {
+        match self {
+            Self::Name | Self::Score => false,
+            Self::Note | Self::SkipReason | Self::Momentum => true,
+        }
+    }
+}
+
 /// The behavior section's status: how long ago the inspected character last decided.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct DecisionAge;
@@ -150,8 +159,6 @@ pub(super) fn refresh_behavior_list(
     let (behavior_list, rows) = *behavior_list;
     let behaviors = shown_decision.brain().definition().behaviors;
     let score_trace = shown_decision.score_trace();
-    let explanation_of = |index: usize| shown_decision.explanation(index);
-    let is_running = |index: usize| shown_decision.is_running(index);
     let decision_age = match score_trace {
         Some(score_trace) if !score_trace.behavior_explanations.is_empty() => {
             let age = virtual_time.elapsed_secs() - score_trace.decided_at;
@@ -171,7 +178,8 @@ pub(super) fn refresh_behavior_list(
         .iter()
         .filter_map(|row| {
             let (behavior_row, ..) = behavior_rows.get(row).ok()?;
-            let rank = explanation_of(behavior_row.index)
+            let rank = shown_decision
+                .explanation(behavior_row.index)
                 .map_or(-2.0, |explanation| explanation.score.unwrap_or(-1.0));
             Some((row, rank))
         })
@@ -190,8 +198,8 @@ pub(super) fn refresh_behavior_list(
         let index = behavior_row.index;
         let summary = BehaviorRowSummary {
             name: behaviors[index].name,
-            explanation: explanation_of(index),
-            is_running: is_running(index),
+            explanation: shown_decision.explanation(index),
+            is_running: shown_decision.is_running(index),
             is_expanded: expansion == Expansion::Expanded,
         };
         let row_color = if summary.is_running {
@@ -219,10 +227,7 @@ pub(super) fn refresh_behavior_list(
                 row_texts.get_mut(row_part)
             {
                 let (value, color) = describe_row_text(row_text, summary);
-                if matches!(
-                    row_text,
-                    BehaviorRowText::Note | BehaviorRowText::SkipReason | BehaviorRowText::Momentum
-                ) {
+                if row_text.hides_when_empty() {
                     set_shown_if_changed(&mut node, !value.is_empty());
                 }
                 set_text_if_changed(&mut text, &value);
@@ -294,7 +299,7 @@ pub(super) fn behavior_section(definition: &'static BrainDefinition) -> impl Sce
 /// A behavior row, collapsed at first, whose body lists its considerations.
 fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
     let consideration_rows: Vec<_> = (0..consideration_count)
-        .map(|consideration| consideration_row(index, consideration))
+        .map(|consideration_index| consideration_row(index, consideration_index))
         .collect();
     let constant_score_note = (consideration_count == 0).then(|| {
         bsn_list! { @dim_label("No considerations: a constant score.", size::EXTRA_SMALL_FONT) }

@@ -6,8 +6,7 @@ use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
 use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
-use super::motion_gizmos::{HomeGizmos, MotionGizmos};
-use super::reach_gizmos::ReachGizmos;
+use super::motion_gizmos::{HomeGizmos, MotionGizmos, ReachGizmos};
 use super::widgets::{key_hint_checkbox, key_name, set_marker_if_changed};
 use crate::prelude::*;
 

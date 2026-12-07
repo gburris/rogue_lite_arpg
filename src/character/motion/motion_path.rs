@@ -16,12 +16,12 @@ const SWOOP_PATH_POINTS: usize = 24;
 pub enum MotionPath {
     /// Circling `center` at `radius`.
     Orbit { center: Vec2, radius: f32 },
-    /// Running straight to `landing_point`.
-    Dash { landing_point: Vec2 },
+    /// Dashing straight to `end_point`.
+    Dash { end_point: Vec2 },
     /// Flying through `points`, past the target and back out.
     Swoop { points: Vec<Vec2> },
-    /// Walking to `destination`.
-    Wander { destination: Vec2 },
+    /// Walking to `end_point`.
+    Wander { end_point: Vec2 },
 }
 
 /// The parts of a running motion that say where it is going.
@@ -38,36 +38,28 @@ struct RunningMotionPathData {
 #[derive(SystemParam)]
 pub struct MotionPaths<'w, 's> {
     virtual_time: Res<'w, Time<Virtual>>,
-    characters: Query<
-        'w,
-        's,
-        (
-            &'static Transform,
-            &'static Kinematics,
-            &'static RunningMotion,
-        ),
-    >,
+    characters: Query<'w, 's, (&'static Kinematics, &'static RunningMotion)>,
     running_motions: Query<'w, 's, RunningMotionPathData>,
-    targets: Query<'w, 's, &'static Transform>,
+    transforms: Query<'w, 's, &'static Transform>,
 }
 
 impl MotionPaths<'_, '_> {
     /// Where `character`'s running motion is taking it; `None` without a running motion, or for a
     /// motion that only steers toward or away from its target.
     pub fn find_path(&self, character: Entity) -> Option<MotionPath> {
-        let (transform, kinematics, running_motion) = self.characters.get(character).ok()?;
+        let (kinematics, running_motion) = self.characters.get(character).ok()?;
         let running = self.running_motions.get(running_motion.get()).ok()?;
-        let position = transform.translation.xy();
+        let position = self.transforms.get(character).ok()?.translation.xy();
         if let Some((orbit, orbit_progress)) = running.orbit {
             let target = running.steering_motion_of?.target;
             return Some(MotionPath::Orbit {
-                center: self.targets.get(target).ok()?.translation.xy(),
+                center: self.transforms.get(target).ok()?.translation.xy(),
                 radius: orbit_progress.held_distance(orbit)?,
             });
         }
         if let Some(dash_progress) = running.dash_progress {
             return Some(MotionPath::Dash {
-                landing_point: dash_progress.find_landing_point(position)?,
+                end_point: dash_progress.find_end_point(position)?,
             });
         }
         if let Some(swoop_progress) = running.swoop_progress {
@@ -78,7 +70,7 @@ impl MotionPaths<'_, '_> {
         let (wander, wander_progress) = running.wander?;
         let now = self.virtual_time.elapsed_secs();
         Some(MotionPath::Wander {
-            destination: wander_progress.find_walk_destination(
+            end_point: wander_progress.find_walk_end_point(
                 wander,
                 position,
                 kinematics.max_speed,

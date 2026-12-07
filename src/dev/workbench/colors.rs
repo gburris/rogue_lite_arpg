@@ -9,7 +9,6 @@ pub(super) const RED: WorkbenchColor = WorkbenchColor::from_hue(0.17, 25.0);
 pub(super) const GREEN: WorkbenchColor = WorkbenchColor::from_hue(0.16, 150.0);
 pub(super) const BLUE: WorkbenchColor = WorkbenchColor::from_hue(0.13, 255.0);
 pub(super) const SLATE: WorkbenchColor = WorkbenchColor::from_hue(0.06, 230.0);
-pub(super) const PINK: WorkbenchColor = WorkbenchColor::from_hue(0.16, 350.0);
 pub(super) const GRAY: WorkbenchColor = WorkbenchColor::from_hue(0.02, 260.0);
 
 /// One workbench color in the three strengths its gizmos and panels use: `dim` for context such
@@ -32,21 +31,20 @@ impl WorkbenchColor {
 }
 
 /// The color that marks `motion` in the tags, Motion and Ranges layers and timeline. The hues keep
-/// clear of red hints, amber awareness, green sight and the blue selection.
+/// at least 30 degrees from red hints, amber awareness, green sight and the blue selection, which
+/// leaves room for only eight, one per motion of the mage, who has the most. A motion of another
+/// character shares the hue of the mage's motion closest to it in intent.
 pub(super) fn motion_color(motion: MotionKey) -> WorkbenchColor {
     match motion {
         MotionKey::Idle => GRAY,
-        MotionKey::Wander => WorkbenchColor::from_hue(0.12, 195.0),
-        MotionKey::ReturnToHome => WorkbenchColor::from_hue(0.12, 175.0),
-        MotionKey::Chase => WorkbenchColor::from_hue(0.16, 0.0),
-        MotionKey::StepIn => WorkbenchColor::from_hue(0.16, 340.0),
-        MotionKey::Swoop => WorkbenchColor::from_hue(0.16, 320.0),
-        MotionKey::Orbit => WorkbenchColor::from_hue(0.14, 300.0),
-        MotionKey::KeepDistance => WorkbenchColor::from_hue(0.14, 125.0),
-        MotionKey::Kite => WorkbenchColor::from_hue(0.14, 100.0),
-        MotionKey::Flee => WorkbenchColor::from_hue(0.14, 215.0),
-        MotionKey::Slide => WorkbenchColor::from_hue(0.12, 280.0),
-        MotionKey::Sidestep => WorkbenchColor::from_hue(0.12, 235.0),
+        MotionKey::Wander => WorkbenchColor::from_hue(0.12, 180.0),
+        MotionKey::ReturnToHome => WorkbenchColor::from_hue(0.12, 202.0),
+        MotionKey::Sidestep | MotionKey::Flee => WorkbenchColor::from_hue(0.12, 225.0),
+        MotionKey::Orbit => WorkbenchColor::from_hue(0.14, 285.0),
+        MotionKey::Slide => WorkbenchColor::from_hue(0.14, 308.0),
+        MotionKey::StepIn | MotionKey::Swoop => WorkbenchColor::from_hue(0.16, 332.0),
+        MotionKey::Chase => WorkbenchColor::from_hue(0.16, 355.0),
+        MotionKey::KeepDistance | MotionKey::Kite => WorkbenchColor::from_hue(0.14, 115.0),
     }
 }
 

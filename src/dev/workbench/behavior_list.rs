@@ -6,7 +6,7 @@ use super::collapsible::{
 };
 use super::colors::{BLUE, ORANGE};
 use super::consideration_row::consideration_row;
-use super::inspector::{InspectorDecisions, format_trace_value};
+use super::inspector::{Inspector, InspectorDecisions, format_trace_value};
 use super::widgets::{
     Meter, TextTone, dim_label, dim_mono_text, meter, mono_text, plain_text, set_shown_if_changed,
     set_text_if_changed,
@@ -61,7 +61,9 @@ impl BehaviorRowText {
     }
 }
 
-/// The behavior section's status: how long ago the inspected character last decided.
+/// The behavior section's status: how long ago the shown decision was made, while the inspected
+/// character's brain is frozen or the timeline scrubbed. A live brain decides too often for it to
+/// say anything.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct DecisionAge;
 
@@ -96,6 +98,7 @@ impl BehaviorRowSummary<'_> {
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     inspector_decisions: InspectorDecisions,
+    frozen_inspected_characters: Query<(), (With<Inspector>, With<FreezeBrain>)>,
     behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
     children: Query<&Children>,
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
@@ -108,10 +111,12 @@ pub(super) fn refresh_behavior_list(
     let shown_decision = inspector_decisions.shown();
     let behaviors = shown_decision.brain().definition().behaviors;
     let score_trace = shown_decision.score_trace();
+    let is_frozen = !frozen_inspected_characters.is_empty();
     let decision_age = match shown_decision.age() {
         Some(age) if shown_decision.is_scrubbed() => format!("scrubbed · {age:.1} s ago"),
-        Some(age) => format!("{age:.1} s ago"),
-        None => "waiting".to_owned(),
+        Some(age) if is_frozen => format!("{age:.1} s ago"),
+        None if is_frozen => "waiting".to_owned(),
+        Some(_) | None => String::new(),
     };
     for mut decision_age_text in &mut decision_age_texts {
         set_text_if_changed(&mut decision_age_text, &decision_age);
@@ -371,7 +376,7 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
             Some(BehaviorScoreExplanation {
                 skipped: Some(reason),
                 ..
-            }) => (reason.short_label().to_owned(), ORANGE.bright),
+            }) => (reason.short_label().to_owned(), TextTone::Dim.color()),
             Some(_) => (format_trace_value(summary.score()), TextTone::Main.color()),
             None => ("-".to_owned(), TextTone::Main.color()),
         },

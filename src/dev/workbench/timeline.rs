@@ -5,7 +5,7 @@ use bevy::feathers::containers::flex_spacer;
 use bevy::prelude::*;
 
 use super::collapsible::collapsible_panel;
-use super::colors::{BLUE, GRAY, GREEN, ORANGE, PINK, RED, motion_color};
+use super::colors::{BLUE, GRAY, GREEN, RED, motion_color};
 use super::inspector::InspectorOf;
 use super::timeline_record::{PerceptionChange, TIMELINE_SPAN, TimelineRecord};
 use super::widgets::{dim_label, mono_text, row_name};
@@ -334,10 +334,10 @@ fn spawn_lane_mark(commands: &mut Commands, lane: Entity, layout: LaneMarkLayout
     match layout.mark {
         LaneMark::MotionBar { motion } => commands.spawn_scene(motion_bar(lane, layout, motion)),
         LaneMark::MotionEnd { .. } => {
-            commands.spawn_scene(overhanging_tick(lane, layout, PINK.bright, TICK_OUTLINE))
+            commands.spawn_scene(overhanging_tick(lane, layout, Color::WHITE, TICK_OUTLINE))
         }
         LaneMark::FlipFlop => {
-            commands.spawn_scene(overhanging_tick(lane, layout, ORANGE.bright, TICK_OUTLINE))
+            commands.spawn_scene(overhanging_tick(lane, layout, RED.bright, TICK_OUTLINE))
         }
         LaneMark::ActionUse { key } => commands.spawn_scene(action_use_tick(lane, layout, key)),
         LaneMark::Perception { change } => {
@@ -377,11 +377,9 @@ fn timeline_panel(dock: Entity, inspector: Entity) -> impl Scene {
                 flex_wrap: FlexWrap::Wrap,
             }
             Children [
-                @legend_entry(TICK_GLYPH, PINK.bright, "finite motion ended")
+                @legend_entry(TICK_GLYPH, Color::WHITE, "finite motion ended or action took effect")
                 --
-                @legend_entry(TICK_GLYPH, ORANGE.bright, "flip-flop")
-                --
-                @legend_entry(TICK_GLYPH, Color::WHITE, "action took effect")
+                @legend_entry(TICK_GLYPH, RED.bright, "flip-flop")
                 --
                 @legend_entry(
                     PerceptionChange::Noticed.glyph(),

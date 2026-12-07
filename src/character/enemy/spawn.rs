@@ -1,4 +1,4 @@
-use avian2d::prelude::RigidBody;
+use avian2d::prelude::{RigidBody, SpatialQueryFilter};
 use bevy::prelude::*;
 use rand::{RngExt, rng};
 use serde::Deserialize;
@@ -166,9 +166,16 @@ fn base_enemy(kind: EnemyKind, position: Vec2, player: Entity) -> impl Scene {
     }
 }
 
-/// Sight for enemies on the ground.
+/// Sight for enemies on the ground, where high obstacles block the ray.
 pub(super) fn ground_sight_ray() -> SightRay {
-    SightRay::new(ENEMY_SIGHT_RANGE, CHARACTER_FEET_POS_OFFSET)
+    SightRay::new(
+        ENEMY_SIGHT_RANGE,
+        CHARACTER_FEET_POS_OFFSET,
+        SpatialQueryFilter::from_mask([
+            GameCollisionLayer::AllyHurtBox,
+            GameCollisionLayer::HighObstacle,
+        ]),
+    )
 }
 
 /// The shadow, body collider and hurtbox under every walking enemy.

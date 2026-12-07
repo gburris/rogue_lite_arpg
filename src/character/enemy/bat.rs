@@ -1,4 +1,4 @@
-use avian2d::prelude::{Collider, CollisionLayers, Mass};
+use avian2d::prelude::{Collider, CollisionLayers, Mass, SpatialQueryFilter};
 use bevy::prelude::*;
 
 use super::{Experience, enemy_motion_sources};
@@ -241,8 +241,16 @@ fn bat(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scen
         ~Health::new(15.0)
         Mass(25.0)
         Experience(6.0)
-        // Bats fly high, so they see farther.
-        ~SightRay::new(BAT_SIGHT_RANGE, BAT_BODY_OFFSET)
+        // Bats fly high: longer reach, and only the high obstacles that also stop
+        // their flight block the ray.
+        ~SightRay::new(
+            BAT_SIGHT_RANGE,
+            BAT_BODY_OFFSET,
+            SpatialQueryFilter::from_mask([
+                GameCollisionLayer::AllyHurtBox,
+                GameCollisionLayer::HighObstacle,
+            ]),
+        )
         YSort::from_offset(BAT_FEET_POS_OFFSET)
         TurnRate(BAT_TURN_RATE)
         MotionSources [

@@ -112,8 +112,9 @@ pub(super) fn plugin(app: &mut App) {
                     timeline::clear_scrub_unless_paused,
                     inspector::match_character_sliders_to_inspected_character,
                     (
-                        tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),
-                        tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Activity))),
+                        tags::spawn_character_tags.run_if(layer_is_shown(DebugLayer::Activity)),
+                        tags::despawn_character_tags
+                            .run_if(not(layer_is_shown(DebugLayer::Activity))),
                     ),
                 )
                     .chain()
@@ -127,7 +128,7 @@ pub(super) fn plugin(app: &mut App) {
                     timeline::refresh_timeline,
                     sandbox_panels::refresh_seed_readout,
                     (
-                        tags::refresh_enemy_tags,
+                        tags::refresh_character_tags,
                         cooldown_wheel::refresh_cooldown_wheels,
                     )
                         .run_if(layer_is_shown(DebugLayer::Activity)),

@@ -31,9 +31,8 @@ impl WorkbenchColor {
     }
 }
 
-/// The color of an activity ring while its character runs `motion`. The hues keep clear of the
-/// ones that already mean something under a character: red hints, amber awareness, green sight
-/// and the blue selection.
+/// The color that marks `motion` in the tags, Motion and Ranges layers and timeline. The hues keep
+/// clear of red hints, amber awareness, green sight and the blue selection.
 pub(super) fn motion_color(motion: MotionKey) -> WorkbenchColor {
     match motion {
         MotionKey::Idle => GRAY,

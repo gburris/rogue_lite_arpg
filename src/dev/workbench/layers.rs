@@ -5,8 +5,8 @@ use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
-use super::gizmos::{ActivityRingGizmos, PerceptionGizmos, UntrackedHintGizmos};
-use super::motion_gizmos::{MotionGizmos, RangeGizmos};
+use super::gizmos::{PerceptionGizmos, UntrackedHintGizmos};
+use super::motion_gizmos::{MotionGizmos, RangeGizmos, UncommittedMotionGizmos};
 use super::widgets::{key_hint_checkbox, key_name, set_marker_if_changed};
 use crate::prelude::*;
 
@@ -50,17 +50,23 @@ impl DebugLayer {
         }
     }
 
-    /// Turns this layer's gizmo groups on or off. The Activity layer's tags are UI, so only its
-    /// rings are gizmos.
+    /// Turns this layer's gizmo groups on or off. The Activity layer's tags are UI, so it has
+    /// none.
     pub(super) fn set_gizmos_enabled(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
             Self::Perception => {
                 config_store.config_mut::<PerceptionGizmos>().0.enabled = enabled;
                 config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
-            Self::Motion => config_store.config_mut::<MotionGizmos>().0.enabled = enabled,
+            Self::Motion => {
+                config_store.config_mut::<MotionGizmos>().0.enabled = enabled;
+                config_store
+                    .config_mut::<UncommittedMotionGizmos>()
+                    .0
+                    .enabled = enabled;
+            }
             Self::Ranges => config_store.config_mut::<RangeGizmos>().0.enabled = enabled,
-            Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
+            Self::Activity => {}
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
                 config_store.config_mut::<CameraGizmos>().0.enabled = enabled;

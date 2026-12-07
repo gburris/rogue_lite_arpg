@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use super::Workbench;
 use super::colors::BLUE;
-use super::gizmos::{ACTIVITY_RING_HALF_SIZE, SelectionGizmos, feet_position};
+use super::gizmos::{SelectionGizmos, feet_position};
 use crate::dev::sandbox::{
     SelectedCharacter, despawn_character, select_character, teleport_character,
 };
@@ -18,14 +18,8 @@ const SELECT_RADIUS: f32 = 24.0;
 /// How strongly the workbench draws a character's gizmos while another character is selected.
 const UNSELECTED_EMPHASIS: f32 = 0.2;
 
-/// Gap between the activity ring and the inner selection ring.
-const SELECTION_RING_MARGIN: Vec2 = Vec2::new(5.0, 3.0);
-
 /// Half the width and height of the inner selection ring.
-const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(
-    ACTIVITY_RING_HALF_SIZE.x + SELECTION_RING_MARGIN.x,
-    ACTIVITY_RING_HALF_SIZE.y + SELECTION_RING_MARGIN.y,
-);
+const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(20.0, 9.0);
 
 /// Gap between the inner and outer ring under the selected character.
 const SELECTION_RING_SPACING: f32 = 3.0;

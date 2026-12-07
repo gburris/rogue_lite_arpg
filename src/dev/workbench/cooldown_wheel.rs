@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::colors::fade;
 use super::layers::{DebugLayer, LayerSettings};
 use super::selection::Selection;
-use super::tags::EnemyTagOf;
+use super::tags::CharacterTagOf;
 use super::widgets::{TextTone, mono_text};
 use crate::prelude::*;
 
@@ -24,7 +24,7 @@ const WHEEL_WAITING_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.12);
 /// the moment it starts, still shows.
 const USE_FLASH_SECONDS: f32 = 0.2;
 
-/// The row of an enemy's tag that holds one [`CooldownWheel`] per motion or action source with a
+/// The row of a character's tag that holds one [`CooldownWheel`] per motion or action source with a
 /// cooldown.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct CooldownWheelRow;
@@ -85,12 +85,12 @@ impl CooldownWheelSummary {
     }
 }
 
-/// Refreshes each tag's cooldown wheels, rebuilding the row when its enemy's sources change.
+/// Refreshes each tag's cooldown wheels, rebuilding the row when its character's sources change.
 pub(super) fn refresh_cooldown_wheels(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
-    tags: Query<(Entity, &EnemyTagOf)>,
-    enemies: Query<(Option<&MotionSources>, Option<&RunningMotion>)>,
+    tags: Query<(Entity, &CharacterTagOf)>,
+    characters: Query<(Option<&MotionSources>, Option<&RunningMotion>)>,
     motion_sources: Query<(&MotionKey, &Cooldown)>,
     motion_keys: Query<&MotionKey>,
     items: Query<&Item>,
@@ -106,8 +106,8 @@ pub(super) fn refresh_cooldown_wheels(
 ) {
     let now = virtual_time.elapsed_secs();
     for (tag, tag_of) in &tags {
-        let enemy = tag_of.enemy();
-        let Ok((enemy_motion_sources, running_motion)) = enemies.get(enemy) else {
+        let character = tag_of.character();
+        let Ok((character_motion_sources, running_motion)) = characters.get(character) else {
             continue;
         };
         let Some((row, row_children)) = children
@@ -120,7 +120,7 @@ pub(super) fn refresh_cooldown_wheels(
             .and_then(|running_motion| motion_keys.get(running_motion.get()).ok())
             .copied();
         let action_wheels = actions
-            .list_sources(enemy)
+            .list_sources(character)
             .filter(|source_info| source_info.cooldown.seconds() > 0.0)
             .map(|source_info| CooldownWheelSummary {
                 source_key: WheelSourceKey::Action {
@@ -130,7 +130,7 @@ pub(super) fn refresh_cooldown_wheels(
                 fraction_remaining: source_info.cooldown.fraction_remaining(now),
                 is_in_use: source_info.is_in_use || use_flashes.contains(source_info.source),
             });
-        let motion_wheels = enemy_motion_sources
+        let motion_wheels = character_motion_sources
             .into_iter()
             .flat_map(MotionSources::iter)
             .filter_map(|source| {
@@ -162,7 +162,7 @@ pub(super) fn refresh_cooldown_wheels(
             }
             continue;
         }
-        let emphasis = selection.emphasis(enemy);
+        let emphasis = selection.emphasis(character);
         for (&wheel, &summary) in row_wheels.iter().zip(summaries.iter()) {
             for wheel_part in children.iter_descendants(wheel) {
                 if let Ok((mut gradient, mut border)) = discs.get_mut(wheel_part) {

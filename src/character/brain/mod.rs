@@ -104,14 +104,6 @@ impl Brain {
         }
     }
 
-    /// Whether a committed behavior holds either slot.
-    #[cfg(feature = "dev")]
-    pub fn has_committed_behavior(&self) -> bool {
-        self.running_behaviors
-            .iter()
-            .any(|running| running.committed)
-    }
-
     fn definition_of_running_behavior(&self, running: RunningBehavior) -> Behavior {
         self.definition.behaviors[running.behavior]
     }

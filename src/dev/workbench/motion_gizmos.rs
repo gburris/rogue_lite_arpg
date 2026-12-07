@@ -17,11 +17,17 @@ const SWOOP_PATH_SEGMENTS: usize = 24;
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct MotionGizmos;
 
+/// The Motion layer's dashed arrows, for a motion whose behavior its brain still re-scores each
+/// decision. Dashed means continuously scored, solid means committed.
+#[derive(GizmoConfigGroup, Default, Reflect)]
+pub(super) struct UncommittedMotionGizmos;
+
 #[derive(GizmoConfigGroup, Default, Reflect)]
 pub(super) struct RangeGizmos;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_gizmo_group::<MotionGizmos>()
+        .init_gizmo_group::<UncommittedMotionGizmos>()
         .init_gizmo_group::<RangeGizmos>()
         .add_systems(
             Update,
@@ -64,6 +70,7 @@ fn draw_home_areas(
 /// Draws the velocity the running motion asks for, in its color, over the real one in white.
 fn draw_motion_arrows(
     mut gizmos: Gizmos<MotionGizmos>,
+    mut uncommitted_motion_gizmos: Gizmos<UncommittedMotionGizmos>,
     characters: Query<(
         Entity,
         &Transform,
@@ -88,7 +95,15 @@ fn draw_motion_arrows(
         if let Some(requested_velocity) = requested_velocity {
             let color = brain.motion().map_or(GRAY, motion_color);
             let end = origin + requested_velocity * kinematics.max_speed * ARROW_SECONDS;
-            gizmos.arrow_2d(origin, end, fade(color.bright, emphasis));
+            let color = fade(color.bright, emphasis);
+            if brain
+                .motion_behavior()
+                .is_some_and(|running| running.is_committed)
+            {
+                gizmos.arrow_2d(origin, end, color);
+            } else {
+                uncommitted_motion_gizmos.arrow_2d(origin, end, color);
+            }
         }
     }
 }

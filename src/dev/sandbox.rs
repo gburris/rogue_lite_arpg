@@ -111,16 +111,16 @@ pub(super) struct SelectedCharacter;
 pub(super) fn select_character(commands: &mut Commands, character: Option<Entity>) {
     commands.queue(move |world: &mut World| {
         let mut selected_characters = world.query_filtered::<Entity, With<SelectedCharacter>>();
-        let deselected_characters: Vec<Entity> = selected_characters
-            .iter(world)
-            .filter(|&selected_character| Some(selected_character) != character)
-            .collect();
-        for deselected_character in deselected_characters {
-            world
-                .entity_mut(deselected_character)
-                .remove::<SelectedCharacter>();
+        let previously_selected_characters: Vec<Entity> = selected_characters.iter(world).collect();
+        for &previously_selected_character in &previously_selected_characters {
+            if Some(previously_selected_character) != character {
+                world
+                    .entity_mut(previously_selected_character)
+                    .remove::<SelectedCharacter>();
+            }
         }
         if let Some(character) = character
+            && !previously_selected_characters.contains(&character)
             && let Ok(mut character) = world.get_entity_mut(character)
         {
             character.insert(SelectedCharacter);

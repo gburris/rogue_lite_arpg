@@ -78,58 +78,78 @@ impl BehaviorRowText {
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct DecisionAge;
 
-/// The decision the inspector shows: the one the timeline is scrubbed to, or else the inspected
-/// character's last. Systems that read it skip while no character is inspected.
+/// The inspected character's decisions, live and recorded by its timeline. Systems that read it
+/// skip while no character is inspected.
 #[derive(SystemParam)]
-pub(super) struct ShownDecision<'w, 's> {
+pub(super) struct InspectorDecisions<'w, 's> {
     inspected_character:
         Single<'w, 's, (&'static Brain, Option<&'static ScoreTrace>), With<Inspector>>,
     scrubbed_timelines: Query<'w, 's, (&'static TimelineRecord, &'static TimelineScrub)>,
     virtual_time: Res<'w, Time<Virtual>>,
 }
 
-impl ShownDecision<'_, '_> {
-    pub(super) fn brain(&self) -> &Brain {
-        self.inspected_character.0
+impl InspectorDecisions<'_, '_> {
+    /// The decision the inspector shows: the one the timeline is scrubbed to, or else the
+    /// inspected character's last.
+    pub(super) fn shown(&self) -> ShownDecision<'_> {
+        let (brain, live_score_trace) = *self.inspected_character;
+        ShownDecision {
+            brain,
+            live_score_trace,
+            scrubbed_decision: self
+                .scrubbed_timelines
+                .iter()
+                .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub.time)),
+            now: self.virtual_time.elapsed_secs(),
+        }
+    }
+}
+
+/// The decision the inspector shows; see [`InspectorDecisions::shown`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ShownDecision<'a> {
+    brain: &'a Brain,
+    live_score_trace: Option<&'a ScoreTrace>,
+    scrubbed_decision: Option<&'a RecordedDecision>,
+    now: f32,
+}
+
+impl<'a> ShownDecision<'a> {
+    pub(super) fn brain(self) -> &'a Brain {
+        self.brain
     }
 
-    fn scrubbed_decision(&self) -> Option<&RecordedDecision> {
-        self.scrubbed_timelines
-            .iter()
-            .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub.time))
+    pub(super) fn is_scrubbed(self) -> bool {
+        self.scrubbed_decision.is_some()
     }
 
-    pub(super) fn is_scrubbed(&self) -> bool {
-        self.scrubbed_decision().is_some()
-    }
-
-    pub(super) fn score_trace(&self) -> Option<&ScoreTrace> {
-        self.scrubbed_decision()
+    pub(super) fn score_trace(self) -> Option<&'a ScoreTrace> {
+        self.scrubbed_decision
             .map(|decision| &decision.score_trace)
-            .or(self.inspected_character.1)
+            .or(self.live_score_trace)
     }
 
     /// How behavior `index` scored in the decision.
-    pub(super) fn explanation(&self, index: usize) -> Option<&BehaviorScoreExplanation> {
+    pub(super) fn explanation(self, index: usize) -> Option<&'a BehaviorScoreExplanation> {
         self.score_trace()
             .and_then(|score_trace| score_trace.behavior_explanations.get(index))
     }
 
     /// How long behavior `index` had been running when the decision was shown; `None` unless it
     /// was running.
-    pub(super) fn running_duration(&self, index: usize) -> Option<f32> {
-        let name = self.brain().definition().behaviors[index].name;
-        match self.scrubbed_decision() {
+    pub(super) fn running_duration(self, index: usize) -> Option<f32> {
+        let name = self.brain.definition().behaviors[index].name;
+        match self.scrubbed_decision {
             Some(decision) => decision
                 .running_behaviors
                 .iter()
                 .find(|running| running.name == name)
                 .map(|running| decision.score_trace.decided_at - running.started_at),
             None => self
-                .brain()
+                .brain
                 .running_behavior_starts()
                 .find(|&(running_name, _)| running_name == name)
-                .map(|(_, started_at)| self.virtual_time.elapsed_secs() - started_at),
+                .map(|(_, started_at)| self.now - started_at),
         }
     }
 }
@@ -167,7 +187,7 @@ impl BehaviorRowSummary<'_> {
 pub(super) fn refresh_behavior_list(
     mut commands: Commands,
     virtual_time: Res<Time<Virtual>>,
-    shown_decision: ShownDecision,
+    inspector_decisions: InspectorDecisions,
     behavior_list: Single<(Entity, &Children), With<BehaviorList>>,
     children: Query<&Children>,
     mut decision_age_texts: Query<&mut Text, (With<DecisionAge>, Without<BehaviorRowText>)>,
@@ -177,6 +197,7 @@ pub(super) fn refresh_behavior_list(
     mut row_texts: Query<(&BehaviorRowText, &mut Text, &mut TextColor, &mut Node)>,
 ) {
     let (behavior_list, rows) = *behavior_list;
+    let shown_decision = inspector_decisions.shown();
     let behaviors = shown_decision.brain().definition().behaviors;
     let score_trace = shown_decision.score_trace();
     let decision_age = match score_trace {

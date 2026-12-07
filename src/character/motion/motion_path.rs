@@ -17,14 +17,11 @@ const SWOOP_PATH_POINTS: usize = 24;
 pub enum MotionPath {
     /// Circling `center` at `radius`.
     Orbit { center: Vec2, radius: f32 },
-    /// Dashing straight to `end_point`.
-    Dash { end_point: Vec2 },
+    /// Heading straight to `end_point`: where a dash or a wander's walk ends, or the center of
+    /// the character's home.
+    Straight { end_point: Vec2 },
     /// Flying through `points`, past the target and back out.
     Swoop { points: Vec<Vec2> },
-    /// Walking to `end_point`.
-    Wander { end_point: Vec2 },
-    /// Walking straight back to `end_point`, the center of the character's home.
-    ReturnToHome { end_point: Vec2 },
 }
 
 /// The parts of a running motion that say where it is going.
@@ -63,7 +60,7 @@ impl MotionPaths<'_, '_> {
             });
         }
         if let Some(dash_progress) = running.dash_progress {
-            return Some(MotionPath::Dash {
+            return Some(MotionPath::Straight {
                 end_point: dash_progress.find_end_point(position)?,
             });
         }
@@ -74,13 +71,13 @@ impl MotionPaths<'_, '_> {
         }
         if running.is_returning_home {
             let home = self.homes.get(character).ok()?;
-            return Some(MotionPath::ReturnToHome {
+            return Some(MotionPath::Straight {
                 end_point: self.transforms.get(home.get()).ok()?.translation.xy(),
             });
         }
         let (wander, wander_progress) = running.wander?;
         let now = self.virtual_time.elapsed_secs();
-        Some(MotionPath::Wander {
+        Some(MotionPath::Straight {
             end_point: wander_progress.find_walk_end_point(
                 wander,
                 position,

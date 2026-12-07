@@ -23,6 +23,8 @@ pub use self::decide::ScoreTrace;
 #[cfg(feature = "dev")]
 pub use self::decide::{ClearBrain, FreezeBrain, StepBrain};
 use self::decide::{RunningBehavior, schedule_first_decision};
+#[cfg(feature = "dev")]
+pub use self::engine::ScoreMapping;
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
 pub(super) use self::inputs::ConsiderationInput;

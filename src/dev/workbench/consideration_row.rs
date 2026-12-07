@@ -3,7 +3,7 @@ use bevy::feathers::constants::size;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::behavior_list::{ShownDecision, format_trace_value};
+use super::behavior_list::{InspectorDecisions, format_trace_value};
 use super::colors::BLUE;
 use super::inspector::Inspector;
 use super::widgets::{dim_mono_text, set_shown_if_changed, set_text_if_changed};
@@ -27,6 +27,9 @@ const CURVE_PLOT_BACKGROUND: Color = Color::srgba(1.0, 1.0, 1.0, 0.05);
 /// Width and height of the dot on a curve plot, in logical pixels.
 const CURVE_DOT_SIZE: f32 = 6.0;
 
+/// Smallest margin a threshold's plot leaves past its enter and exit points, in raw input units.
+const MIN_THRESHOLD_MARGIN: f32 = 0.5;
+
 /// Characters of a consideration's name before its score, so the scores line up.
 const CONSIDERATION_NAME_COLUMNS: usize = 18;
 
@@ -46,12 +49,12 @@ pub(super) struct ConsiderationText;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub(super) struct CurvePlot;
 
-/// A [`CurvePlot`]'s images: `entering` for a decision its behavior went into without a slot, and
-/// `held` for one it went into holding a slot. They differ for a threshold with hysteresis.
+/// A [`CurvePlot`]'s images: `entering` for a decision its behavior went into without a slot, and,
+/// for a threshold, whose hysteresis moves it, `held` for one it went into holding a slot.
 #[derive(Component, Clone, Debug)]
 pub(super) struct CurvePlotImages {
     entering: Handle<Image>,
-    held: Handle<Image>,
+    held: Option<Handle<Image>>,
 }
 
 /// The dot on a [`CurvePlot`] at the consideration's raw input and score.
@@ -80,12 +83,18 @@ pub(super) fn add_curve_plot_images(
         else {
             continue;
         };
-        let span = consideration.plotted_input_span();
-        let [entering, held] = [false, true].map(|is_current| {
+        let score_mapping = consideration.score_mapping();
+        let span = choose_plotted_input_span(score_mapping);
+        let mut add_curve_image = |is_current| {
             images.add(draw_curve_image(span, |raw| {
                 consideration.score_raw_input(raw, is_current)
             }))
-        });
+        };
+        let entering = add_curve_image(false);
+        let held = match score_mapping {
+            ScoreMapping::Curve { .. } => None,
+            ScoreMapping::Threshold { .. } => Some(add_curve_image(true)),
+        };
         commands.entity(plot).insert((
             ImageNode::new(entering.clone()),
             CurvePlotImages { entering, held },
@@ -96,12 +105,13 @@ pub(super) fn add_curve_plot_images(
 /// Refreshes each consideration row from the shown decision: its text, the plot of the curve the
 /// decision scored it on, and the dot at its input.
 pub(super) fn refresh_consideration_rows(
-    shown_decision: ShownDecision,
+    inspector_decisions: InspectorDecisions,
     consideration_rows: Query<(&ConsiderationRow, &Children)>,
     mut texts: Query<&mut Text, With<ConsiderationText>>,
     mut plots: Query<(&CurvePlotImages, &mut ImageNode, &Children)>,
     mut dots: Query<&mut Node, With<CurveDot>>,
 ) {
+    let shown_decision = inspector_decisions.shown();
     let behaviors = shown_decision.brain().definition().behaviors;
     for (row, row_parts) in &consideration_rows {
         let Some(consideration) = behaviors
@@ -121,15 +131,15 @@ pub(super) fn refresh_consideration_rows(
                 let description = describe_consideration(consideration.name(), score, raw);
                 set_text_if_changed(&mut text, &description);
             } else if let Ok((plot_images, mut image_node, plot_parts)) = plots.get_mut(*row_part) {
-                let shown_image = if was_current {
-                    &plot_images.held
-                } else {
-                    &plot_images.entering
-                };
+                let shown_image = plot_images
+                    .held
+                    .as_ref()
+                    .filter(|_| was_current)
+                    .unwrap_or(&plot_images.entering);
                 if image_node.image != *shown_image {
                     image_node.image = shown_image.clone();
                 }
-                let span = consideration.plotted_input_span();
+                let span = choose_plotted_input_span(consideration.score_mapping());
                 for plot_part in plot_parts {
                     if let Ok(mut dot_node) = dots.get_mut(*plot_part) {
                         place_curve_dot(&mut dot_node, span, raw, score);
@@ -182,6 +192,23 @@ pub(super) fn consideration_row(behavior_index: usize, consideration_index: usiz
                 Pickable::IGNORE
             ]
         ]
+    }
+}
+
+/// The raw inputs worth plotting for `score_mapping`: a curve's range, or the stretch around a
+/// threshold's enter and exit points, with a margin on each side that is the widest of their gap,
+/// half the larger point's magnitude, and [`MIN_THRESHOLD_MARGIN`].
+fn choose_plotted_input_span(score_mapping: ScoreMapping) -> Interval {
+    match score_mapping {
+        ScoreMapping::Curve { range, .. } => range,
+        ScoreMapping::Threshold { enter, exit } => {
+            let low = enter.min(exit);
+            let high = enter.max(exit);
+            let margin = (high - low)
+                .max(low.abs().max(high.abs()) * 0.5)
+                .max(MIN_THRESHOLD_MARGIN);
+            Interval::new(low - margin, high + margin)
+        }
     }
 }
 

@@ -33,29 +33,15 @@ impl<V: BrainVocabulary> Consideration<V> {
         score_consideration(self, Some(raw), is_current)
     }
 
-    /// The raw inputs worth plotting: a curve's range, or the stretch around a threshold's enter
-    /// and exit points, with a margin on each side that is the widest of their gap, half the larger
-    /// point's magnitude, and `MIN_THRESHOLD_MARGIN`.
     #[cfg(feature = "dev")]
-    pub fn plotted_input_span(&self) -> Interval {
-        const MIN_THRESHOLD_MARGIN: f32 = 0.5;
-        match self.score_mapping {
-            ScoreMapping::Curve { range, .. } => range,
-            ScoreMapping::Threshold { enter, exit } => {
-                let low = enter.min(exit);
-                let high = enter.max(exit);
-                let margin = (high - low)
-                    .max(low.abs().max(high.abs()) * 0.5)
-                    .max(MIN_THRESHOLD_MARGIN);
-                Interval::new(low - margin, high + margin)
-            }
-        }
+    pub fn score_mapping(&self) -> ScoreMapping {
+        self.score_mapping
     }
 }
 
 /// How a consideration turns its raw input into a `0.0..=1.0` score.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::character::brain) enum ScoreMapping {
+pub enum ScoreMapping {
     /// Normalize over `range`, then shape with `curve`.
     Curve { range: Interval, curve: Curve },
     /// Full once the raw input crosses `enter`, zero before it. While its

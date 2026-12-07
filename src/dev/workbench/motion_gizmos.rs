@@ -122,9 +122,7 @@ fn draw_motion_paths(
                     .circle_2d(center, radius, color)
                     .resolution(CIRCLE_RESOLUTION);
             }
-            MotionPath::Dash { end_point }
-            | MotionPath::Wander { end_point }
-            | MotionPath::ReturnToHome { end_point } => {
+            MotionPath::Straight { end_point } => {
                 gizmos.line_2d(origin, end_point, color);
                 gizmos.circle_2d(end_point, PATH_END_RADIUS, color);
             }

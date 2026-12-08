@@ -1,11 +1,25 @@
 use bevy::ecs::component::Mutable;
 use bevy::ecs::lifecycle::HookContext;
+#[cfg(feature = "dev")]
+use bevy::ecs::query::QueryData;
+#[cfg(feature = "dev")]
+use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::DeferredWorld;
 use bevy::prelude::*;
 
+#[cfg(feature = "dev")]
+use super::dash::DashProgress;
+#[cfg(feature = "dev")]
+use super::home_area::ReturnToHomeProgress;
+#[cfg(feature = "dev")]
+use super::orbit::OrbitProgress;
+#[cfg(feature = "dev")]
+use super::swoop::SwoopProgress;
 use super::{
     FiniteMotion, MotionKey, MotionSources, SteerInput, SteeredCharacter, Steering, SteeringTargets,
 };
+#[cfg(feature = "dev")]
+use super::{Home, Orbit, Wander, WanderProgress};
 use crate::prelude::*;
 
 /// Makes this entity the running motion of `character`. [`MotionCommands`](super::MotionCommands)
@@ -49,7 +63,7 @@ pub(super) struct SteeringMotions(Vec<Entity>);
 /// A finite motion ended: it completed, lost its target, was interrupted (see
 /// [`InterruptionState`]), was replaced or was stopped.
 #[derive(EntityEvent, Clone, Copy, Debug)]
-pub(in crate::character) struct MotionFinished {
+pub struct MotionFinished {
     #[event_target]
     pub character: Entity,
     pub key: MotionKey,
@@ -162,5 +176,88 @@ pub(super) fn end_interrupted_motions(
         if is_interrupted {
             commands.entity(entity).try_despawn();
         }
+    }
+}
+
+/// Where a character's running motion is taking it, for dev tools.
+#[cfg(feature = "dev")]
+#[derive(Clone, Copy, Debug)]
+pub enum MotionPath {
+    Orbit {
+        center: Vec2,
+        radius: f32,
+    },
+    /// A dash's or walk's end, or the character's home.
+    Straight {
+        end_point: Vec2,
+    },
+    Swoop {
+        curve: CubicSegment<Vec2>,
+    },
+}
+
+#[cfg(feature = "dev")]
+#[derive(QueryData)]
+struct RunningMotionPathData {
+    steering_motion_of: Option<&'static SteeringMotionOf>,
+    orbit: Option<(&'static Orbit, &'static OrbitProgress)>,
+    dash_progress: Option<&'static DashProgress>,
+    swoop_progress: Option<&'static SwoopProgress>,
+    wander: Option<(&'static Wander, &'static WanderProgress)>,
+    is_returning_home: Has<ReturnToHomeProgress>,
+}
+
+/// Reports each character's [`MotionPath`].
+#[cfg(feature = "dev")]
+#[derive(SystemParam)]
+pub struct MotionPaths<'w, 's> {
+    virtual_time: Res<'w, Time<Virtual>>,
+    characters: Query<'w, 's, (&'static Kinematics, &'static RunningMotion)>,
+    running_motions: Query<'w, 's, RunningMotionPathData>,
+    homes: Query<'w, 's, &'static Home>,
+    transforms: Query<'w, 's, &'static Transform>,
+}
+
+#[cfg(feature = "dev")]
+impl MotionPaths<'_, '_> {
+    /// `None` without a running motion, or for one that only steers toward or away from its
+    /// target.
+    pub fn find_path(&self, character: Entity) -> Option<MotionPath> {
+        let (kinematics, running_motion) = self.characters.get(character).ok()?;
+        let running = self.running_motions.get(running_motion.get()).ok()?;
+        let position = self.transforms.get(character).ok()?.translation.xy();
+        if let Some((orbit, orbit_progress)) = running.orbit {
+            let target = running.steering_motion_of?.target;
+            return Some(MotionPath::Orbit {
+                center: self.transforms.get(target).ok()?.translation.xy(),
+                radius: orbit_progress.circling_radius(orbit)?,
+            });
+        }
+        if let Some(dash_progress) = running.dash_progress {
+            return Some(MotionPath::Straight {
+                end_point: dash_progress.find_end_point(position)?,
+            });
+        }
+        if let Some(swoop_progress) = running.swoop_progress {
+            return Some(MotionPath::Swoop {
+                curve: swoop_progress.curve()?,
+            });
+        }
+        if running.is_returning_home {
+            let home = self.homes.get(character).ok()?;
+            return Some(MotionPath::Straight {
+                end_point: self.transforms.get(home.get()).ok()?.translation.xy(),
+            });
+        }
+        let (wander, wander_progress) = running.wander?;
+        let now = self.virtual_time.elapsed_secs();
+        Some(MotionPath::Straight {
+            end_point: wander_progress.find_walk_end_point(
+                wander,
+                position,
+                kinematics.max_speed,
+                now,
+            )?,
+        })
     }
 }

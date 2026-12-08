@@ -1,11 +1,15 @@
 use bevy::ecs::system::SystemParam;
 use bevy::math::FloatOrd;
+use bevy::picking::hover::HoverMap;
+use bevy::picking::pointer::{PointerId, PointerLocation};
 use bevy::prelude::*;
 
+use super::Workbench;
 use super::colors::BLUE;
-use super::gizmos::{ACTIVITY_RING_HALF_SIZE, SelectionGizmos, feet_position};
-use super::toggle::WorldPointer;
-use crate::dev::sandbox::{despawn_character, teleport_character};
+use super::gizmos::{SelectionGizmos, feet_position};
+use crate::dev::sandbox::{
+    SelectedCharacter, despawn_character, select_character, teleport_character,
+};
 use crate::prelude::*;
 
 /// How close a press must land to a character's center to select or drag it, in world units.
@@ -14,22 +18,8 @@ const SELECT_RADIUS: f32 = 24.0;
 /// How strongly the workbench draws a character's gizmos while another character is selected.
 const UNSELECTED_EMPHASIS: f32 = 0.2;
 
-/// Gap between the activity ring and the inner selection ring.
-const SELECTION_RING_MARGIN: Vec2 = Vec2::new(5.0, 3.0);
-
-/// Half the width and height of the inner selection ring.
-const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(
-    ACTIVITY_RING_HALF_SIZE.x + SELECTION_RING_MARGIN.x,
-    ACTIVITY_RING_HALF_SIZE.y + SELECTION_RING_MARGIN.y,
-);
-
-/// Gap between the inner and outer ring under the selected character.
-const SELECTION_RING_SPACING: f32 = 3.0;
-
-/// Marks the character with a brain picked with a press, which stays selected until a press on no
-/// character or on another character with a brain.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct SelectedCharacter;
+/// Half the width and height of the selection ring.
+const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(20.0, 9.0);
 
 /// A character the mouse is dragging until the left button is released. It moves by the
 /// pointer's travel since the press rather than to the point under the pointer, so dragging the
@@ -58,6 +48,49 @@ impl Selection<'_, '_> {
             Some(selected_character) if selected_character != character => UNSELECTED_EMPHASIS,
             _ => 1.0,
         }
+    }
+}
+
+/// Where the mouse is in the world, and whether it is over a workbench panel instead, where its
+/// clicks belong to the panel.
+#[derive(SystemParam)]
+pub(super) struct WorldPointer<'w, 's> {
+    hover_map: Res<'w, HoverMap>,
+    workbench_nodes: Query<'w, 's, (), With<Workbench>>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    pointers: Query<'w, 's, (&'static PointerId, &'static PointerLocation)>,
+    camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<Camera2d>>,
+}
+
+impl WorldPointer<'_, '_> {
+    pub(super) fn is_over_workbench(&self) -> bool {
+        self.hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
+            hits.keys().any(|&entity| {
+                std::iter::once(entity)
+                    .chain(self.parents.iter_ancestors(entity))
+                    .any(|ancestor| self.workbench_nodes.contains(ancestor))
+            })
+        })
+    }
+
+    /// `None` while the mouse is outside the window.
+    pub(super) fn viewport_position(&self) -> Option<Vec2> {
+        self.pointers
+            .iter()
+            .find(|(pointer_id, _)| **pointer_id == PointerId::Mouse)
+            .and_then(|(_, pointer_location)| pointer_location.location())
+            .map(|location| location.position)
+    }
+
+    pub(super) fn viewport_to_world(&self, viewport_position: Vec2) -> Option<Vec2> {
+        let (camera, camera_transform) = *self.camera;
+        camera
+            .viewport_to_world_2d(camera_transform, viewport_position)
+            .ok()
+    }
+
+    pub(super) fn world_position(&self) -> Option<Vec2> {
+        self.viewport_to_world(self.viewport_position()?)
     }
 }
 
@@ -91,7 +124,7 @@ pub(super) fn select_and_drag_character_on_press(
         .filter(|&(_, _, distance, _)| distance <= SELECT_RADIUS)
         .min_by_key(|&(_, _, distance, has_brain)| (!has_brain, FloatOrd(distance)));
     let Some((character, position, _, has_brain)) = pressed_character else {
-        deselect_characters(&mut commands, &selected_characters);
+        select_character(&mut commands, None);
         return;
     };
     commands.entity(character).try_insert(DraggedCharacter {
@@ -99,19 +132,7 @@ pub(super) fn select_and_drag_character_on_press(
         press_viewport_position,
     });
     if has_brain && !selected_characters.contains(character) {
-        deselect_characters(&mut commands, &selected_characters);
-        commands.entity(character).try_insert(SelectedCharacter);
-    }
-}
-
-fn deselect_characters(
-    commands: &mut Commands,
-    selected_characters: &Query<Entity, With<SelectedCharacter>>,
-) {
-    for selected_character in selected_characters {
-        commands
-            .entity(selected_character)
-            .remove::<SelectedCharacter>();
+        select_character(&mut commands, Some(character));
     }
 }
 
@@ -159,7 +180,6 @@ pub(super) fn drag_characters_with_pointer(
     }
 }
 
-/// Draws a double ring under the selected character's feet.
 pub(super) fn draw_selected_character_ring(
     mut gizmos: Gizmos<SelectionGizmos>,
     selected_characters: Query<&Transform, With<SelectedCharacter>>,
@@ -169,13 +189,8 @@ pub(super) fn draw_selected_character_ring(
     }
 }
 
-/// Draws the double ring at `feet` that marks the selected character or the hint whose row the
-/// pointer is over.
+/// Draws the ring at `feet` that marks the selected character or the hint whose row the pointer
+/// is over.
 pub(super) fn draw_selection_ring(gizmos: &mut Gizmos<SelectionGizmos>, feet: Vec2) {
     gizmos.ellipse_2d(feet, SELECTION_RING_HALF_SIZE, BLUE.bright);
-    gizmos.ellipse_2d(
-        feet,
-        SELECTION_RING_HALF_SIZE + SELECTION_RING_SPACING,
-        BLUE.dim,
-    );
 }

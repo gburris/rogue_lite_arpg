@@ -34,7 +34,7 @@ impl HomeArea {
         }
     }
 
-    pub(in crate::character) fn radius(self) -> f32 {
+    pub fn radius(self) -> f32 {
         self.radius
     }
 

@@ -20,14 +20,19 @@ pub mod prelude {
     pub use super::Character;
     pub use super::ability::{Abilities, Ability};
     #[cfg(feature = "dev")]
-    pub use super::brain::{BehaviorScoreExplanation, ClearBrain, FreezeBrain, StepBrain};
+    pub use super::brain::{
+        BehaviorScoreExplanation, BrainDefinition, ClearBrain, ConsiderationInput, FreezeBrain,
+        RunningBehaviorInfo, ScoreMapping, SkipReason, StartRollOutcome, StepBrain, ThresholdSide,
+    };
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
     };
     #[cfg(feature = "dev")]
-    pub use super::motion::MotionSources;
+    pub use super::motion::{
+        Home, HomeArea, MotionFinished, MotionPath, MotionPaths, MotionSources, Steering,
+    };
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
     pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
     #[cfg(feature = "dev")]

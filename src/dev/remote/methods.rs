@@ -261,6 +261,14 @@ fn add_setup_methods(methods: GameMethods) -> GameMethods {
             setup::clear_brain,
         )
         .method(
+            "game/select",
+            "{entity?}",
+            "Selects a character with a brain, as clicking it does, so the workbench inspects it \
+             while open. Without `entity`, clears the selection. `entity` comes from \
+             game/snapshot.",
+            setup::select_character,
+        )
+        .method(
             "game/give_item",
             "{item}",
             "Adds a new item to the player's inventory and returns its entity. `item` is one of \

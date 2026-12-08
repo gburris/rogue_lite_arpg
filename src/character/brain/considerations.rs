@@ -27,6 +27,12 @@ impl BrainVocabulary for CharacterVocabulary {
 pub type Behavior = engine::Behavior<CharacterVocabulary>;
 
 impl Behavior {
+    /// The key of the action source this behavior uses; `None` without one or for `Idle`.
+    #[cfg(feature = "dev")]
+    pub fn action_key(&self) -> Option<ActionKey> {
+        self.action.and_then(Action::key)
+    }
+
     /// Whether the deciding character's sources for this behavior's motion and action end on
     /// their own in the way its commit policy needs: a committed behavior needs exactly one part
     /// that does, since nothing else would end it, and a continuously scored one needs a motion

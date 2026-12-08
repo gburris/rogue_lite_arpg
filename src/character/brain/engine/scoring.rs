@@ -20,11 +20,27 @@ impl<V: BrainVocabulary> Consideration<V> {
             ..self
         }
     }
+
+    #[cfg(feature = "dev")]
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// `None` when the score mapping rejects `raw`.
+    #[cfg(feature = "dev")]
+    pub fn score_raw_input(&self, raw: f32, side: ThresholdSide) -> Option<f32> {
+        score_consideration(self, Some(raw), side)
+    }
+
+    #[cfg(feature = "dev")]
+    pub fn score_mapping(&self) -> ScoreMapping {
+        self.score_mapping
+    }
 }
 
 /// How a consideration turns its raw input into a `0.0..=1.0` score.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::character::brain) enum ScoreMapping {
+pub enum ScoreMapping {
     /// Normalize over `range`, then shape with `curve`.
     Curve { range: Interval, curve: Curve },
     /// Full once the raw input crosses `enter`, zero before it. While its
@@ -34,9 +50,16 @@ pub(in crate::character::brain) enum ScoreMapping {
     Threshold { enter: f32, exit: f32 },
 }
 
+/// Which point of a [`ScoreMapping::Threshold`] scores: `Exit` while the behavior holds a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThresholdSide {
+    Enter,
+    Exit,
+}
+
 impl ScoreMapping {
     /// Score for `raw`, or `None` for a non-finite raw input.
-    pub(super) fn score_raw_input(self, raw: f32, is_current: bool) -> Option<f32> {
+    pub(super) fn score_raw_input(self, raw: f32, side: ThresholdSide) -> Option<f32> {
         match self {
             Self::Curve { range, curve } => {
                 range.normalize_clamped(raw).map(|value| curve.apply(value))
@@ -45,7 +68,10 @@ impl ScoreMapping {
                 if !raw.is_finite() {
                     return None;
                 }
-                let threshold = if is_current { exit } else { enter };
+                let threshold = match side {
+                    ThresholdSide::Enter => enter,
+                    ThresholdSide::Exit => exit,
+                };
                 let passes = if exit < enter {
                     raw >= threshold
                 } else {
@@ -98,9 +124,21 @@ pub(super) fn score_behavior<V: BrainVocabulary>(
     combine_consideration_scores(
         behavior.weight,
         behavior.considerations.iter().map(|consideration| {
-            score_consideration(consideration, read(consideration.input), is_current)
+            score_consideration(
+                consideration,
+                read(consideration.input),
+                choose_threshold_side(is_current),
+            )
         }),
     )
+}
+
+fn choose_threshold_side(is_current: bool) -> ThresholdSide {
+    if is_current {
+        ThresholdSide::Exit
+    } else {
+        ThresholdSide::Enter
+    }
 }
 
 /// Weight times the geometric mean of `scores`; `None` when a score before any zero is `None`.
@@ -134,15 +172,13 @@ fn combine_consideration_scores(
 fn score_consideration<V: BrainVocabulary>(
     consideration: &Consideration<V>,
     raw: Option<f32>,
-    is_current: bool,
+    side: ThresholdSide,
 ) -> Option<f32> {
     // A missing input (no target, no home area) vetoes, inverted or not.
     let Some(raw) = raw else {
         return Some(0.0);
     };
-    let score = consideration
-        .score_mapping
-        .score_raw_input(raw, is_current)?;
+    let score = consideration.score_mapping.score_raw_input(raw, side)?;
     Some(if consideration.inverted {
         1.0 - score
     } else {
@@ -160,21 +196,31 @@ pub struct ConsiderationScoreExplanation<V: BrainVocabulary> {
     pub score: Option<f32>,
 }
 
-/// How one behavior scored, for the debug trace: why it sat out, if it did, and its final score
-/// with `momentum` applied (`None` when invalid). A behavior that sat out is scored too, so the
-/// trace shows how close it came.
+/// How a winner's roll against its start chance came out; see
+/// [`Behavior::with_start_chance`](super::Behavior::with_start_chance).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartRollOutcome {
+    Passed,
+    Missed,
+}
+
+/// How one behavior scored, for the debug trace: why it sat out, if it did, its final score with
+/// `momentum` applied (`None` when invalid), and its start roll if it won and rolled one. A
+/// behavior that sat out is scored too, so the trace shows how close it came.
 #[derive(Clone, Debug)]
 pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
     pub skipped: Option<SkipReason>,
+    pub is_current: bool,
     pub score: Option<f32>,
     pub momentum: f32,
     pub considerations: Vec<ConsiderationScoreExplanation<V>>,
+    pub start_roll: Option<StartRollOutcome>,
 }
 
 /// Explains behavior `index` with the score
 /// [`assign_behaviors_to_slots`](super::assignment::assign_behaviors_to_slots) gives it from the
 /// same inputs, reading each consideration's input once. Unlike assignment, it also scores a
-/// behavior that sat out.
+/// behavior that sat out. Its start roll is left for the caller to fill once assignment rolls it.
 pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
     definition: &BrainDefinition<V>,
     index: usize,
@@ -195,12 +241,13 @@ pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
                 name: consideration.name,
                 input: consideration.input,
                 raw,
-                score: score_consideration(consideration, raw, is_current),
+                score: score_consideration(consideration, raw, choose_threshold_side(is_current)),
             }
         })
         .collect();
     BehaviorScoreExplanation {
         skipped,
+        is_current,
         score: combine_consideration_scores(
             behavior.weight,
             considerations.iter().map(|explanation| explanation.score),
@@ -208,5 +255,6 @@ pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
         .map(|score| score * momentum),
         momentum,
         considerations,
+        start_roll: None,
     }
 }

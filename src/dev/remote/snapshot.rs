@@ -374,14 +374,17 @@ fn describe_enemy(enemy: &EnemyDataItem, attacking: bool, known_targets: &KnownT
     let in_vision_cone = (!has_target).then(|| target_info.in_vision_cone());
     let motion_name = enemy.brain.and_then(Brain::motion).map(MotionKey::name);
     let action = enemy.brain.and_then(Brain::action);
-    let behavior_starts: Vec<(&str, f32)> = enemy
+    let running_behaviors: Vec<RunningBehaviorInfo> = enemy
         .brain
-        .map(|brain| brain.running_behavior_starts().collect())
+        .map(|brain| brain.list_running_behaviors().collect())
         .unwrap_or_default();
-    let behavior_names: Vec<&str> = behavior_starts.iter().map(|&(name, _)| name).collect();
-    let behavior_start_times: serde_json::Map<String, Value> = behavior_starts
+    let behavior_names: Vec<&str> = running_behaviors
         .iter()
-        .map(|&(name, started_at)| (name.to_owned(), json!(started_at)))
+        .map(|running| running.name)
+        .collect();
+    let behavior_start_times: serde_json::Map<String, Value> = running_behaviors
+        .iter()
+        .map(|running| (running.name.to_owned(), json!(running.started_at)))
         .collect();
     let intended_velocity = enemy.kinematics.velocity(enemy.stat_multipliers.speed);
 

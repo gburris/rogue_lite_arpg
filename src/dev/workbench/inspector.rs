@@ -1,32 +1,43 @@
 use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
 use bevy::feathers::constants::{icons, size};
 use bevy::feathers::containers::{flex_spacer, pane, pane_body, pane_header};
 use bevy::feathers::controls::{ButtonVariant, FeathersSlider, FeathersToolButton};
 use bevy::feathers::display::{icon, label, label_dim};
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
-use bevy::ui_widgets::{Activate, SliderPrecision, SliderRange, SliderValue, ValueChange};
+use bevy::ui_widgets::{
+    Activate, ScrollArea, SliderPrecision, SliderRange, SliderValue, ValueChange,
+};
 
 use super::behavior_list::behavior_section;
 use super::brain_controls::brain_controls;
-use super::colors::{ORANGE, awareness_dot};
+use super::colors::RED;
 use super::hint_list::hint_section;
-use super::selection::SelectedCharacter;
-use super::widgets::{
-    Readout, dim_mono_text, mono_font, mono_text, on_workbench_control_clicked, readout, row_name,
-    set_text_if_changed, text_button,
+use super::layers::{DebugLayer, LayerSettings};
+use super::timeline::TimelineScrub;
+use super::timeline_record::{RecordedDecision, TimelineRecord};
+use super::widgets::{mono_font, on_workbench_control_clicked, row_name, text_button};
+use crate::dev::sandbox::{
+    SelectedCharacter, defeat_character, select_character, set_health, set_mana,
 };
-use crate::dev::sandbox::{defeat_character, set_health, set_mana};
 use crate::prelude::*;
 
 const INSPECTOR_WIDTH: Val = Val::Px(300.0);
 
-/// Width of the name column in the inspector's slider and status rows.
 const ROW_NAME_WIDTH: Val = Val::Px(52.0);
 
 /// Lowest health the health slider sets, so dragging it can't defeat the character by accident;
 /// the Defeat button does that.
 const LOWEST_SLIDER_HEALTH: f32 = 1.0;
+
+/// The leading stops of a feathers slider's gradient, which draw its filled part.
+const SLIDER_BAR_STOP_COUNT: usize = 2;
+
+/// How long the workbench keeps showing an action after it ran, in seconds of game time, so that
+/// a use as short as a bite doesn't flicker past: the inspector its last decision, and a tag the
+/// action's wheel.
+pub(super) const ACTION_LINGER_SECONDS: f32 = 0.3;
 
 /// Where the workbench docks the inspector, along its right edge.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -45,9 +56,9 @@ pub(super) struct InspectorOf {
 #[relationship_target(relationship = InspectorOf, linked_spawn)]
 pub(super) struct Inspector(Entity);
 
-/// Marks a [`ScoreTrace`] the inspector added, so it removes only its own.
+/// Marks a [`ScoreTrace`] the workbench added, so it removes only its own.
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub(super) struct TracedForInspector;
+pub(super) struct TracedForWorkbench;
 
 /// What the workbench reads to name a character; see [`CharacterNameDataItem::display_name`].
 #[derive(QueryData)]
@@ -72,12 +83,92 @@ impl CharacterNameDataItem<'_, '_> {
     }
 }
 
-/// Marks the parts of a slot's status line in the inspector: its [`Readout`], and the text saying
-/// how long the slot has held its behavior.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum StatusLine {
-    Motion,
-    Action,
+/// The inspected character's live, recorded and scrubbed decisions. Systems that read it skip
+/// while no character is inspected.
+#[derive(SystemParam)]
+pub(super) struct InspectorDecisions<'w, 's> {
+    inspected_character:
+        Single<'w, 's, (&'static Brain, Option<&'static ScoreTrace>), With<Inspector>>,
+    timelines: Query<'w, 's, (&'static TimelineRecord, Option<&'static TimelineScrub>)>,
+    virtual_time: Res<'w, Time<Virtual>>,
+}
+
+impl InspectorDecisions<'_, '_> {
+    /// The decision the timeline is scrubbed to, else one in which an action ran within
+    /// [`ACTION_LINGER_SECONDS`], else the last.
+    pub(super) fn shown(&self) -> ShownDecision<'_> {
+        let (brain, live_score_trace) = *self.inspected_character;
+        let now = self.virtual_time.elapsed_secs();
+        let scrubbed_decision = self
+            .timelines
+            .iter()
+            .find_map(|(timeline_record, scrub)| timeline_record.find_decision_at(scrub?.time));
+        let action_decision = self.timelines.iter().find_map(|(timeline_record, _)| {
+            timeline_record
+                .find_last_action_decision(brain.definition(), now - ACTION_LINGER_SECONDS)
+        });
+        ShownDecision {
+            brain,
+            live_score_trace,
+            recorded_decision: scrubbed_decision.or(action_decision),
+            is_scrubbed: scrubbed_decision.is_some(),
+            now,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ShownDecision<'a> {
+    brain: &'a Brain,
+    live_score_trace: Option<&'a ScoreTrace>,
+    recorded_decision: Option<&'a RecordedDecision>,
+    is_scrubbed: bool,
+    now: f32,
+}
+
+impl<'a> ShownDecision<'a> {
+    pub(super) fn brain(self) -> &'a Brain {
+        self.brain
+    }
+
+    pub(super) fn is_scrubbed(self) -> bool {
+        self.is_scrubbed
+    }
+
+    pub(super) fn score_trace(self) -> Option<&'a ScoreTrace> {
+        self.recorded_decision
+            .map(|decision| &decision.score_trace)
+            .or(self.live_score_trace)
+    }
+
+    /// `None` before the brain first decides.
+    pub(super) fn age(self) -> Option<f32> {
+        self.score_trace()
+            .filter(|score_trace| !score_trace.behavior_explanations.is_empty())
+            .map(|score_trace| self.now - score_trace.decided_at)
+    }
+
+    pub(super) fn explanation(self, index: usize) -> Option<&'a BehaviorScoreExplanation> {
+        self.score_trace()
+            .and_then(|score_trace| score_trace.behavior_explanations.get(index))
+    }
+
+    /// How long behavior `index` had run at the decision; `None` unless it was running.
+    pub(super) fn running_duration(self, index: usize) -> Option<f32> {
+        let name = self.brain.definition().behaviors.get(index)?.name;
+        match self.recorded_decision {
+            Some(decision) => decision
+                .running_behaviors
+                .iter()
+                .find(|running| running.name == name)
+                .map(|running| decision.score_trace.decided_at - running.started_at),
+            None => self
+                .brain
+                .list_running_behaviors()
+                .find(|running| running.name == name)
+                .map(|running| self.now - running.started_at),
+        }
+    }
 }
 
 /// An inspector slider that shows the inspected character's health or mana, and sets it when
@@ -104,29 +195,19 @@ impl CharacterSlider {
     }
 }
 
-/// The badge in a slot's status line that shows the interrupt tier of the committed behavior
-/// holding the slot, hidden while the slot is empty or its behavior continuously scored. It keeps
-/// its space while hidden, so the status line doesn't shift as committed behaviors start and end.
-#[derive(Component, Clone, Copy, Debug)]
-pub(super) struct CommitBadge {
-    status_line: StatusLine,
-}
-
-/// What a slot's status line shows of the behavior holding it.
-#[derive(Clone, Debug)]
-struct SlotSummary {
-    name: String,
-    age: String,
-    committed_tier: Option<u8>,
-}
-
 /// Shows the inspector for the selected character, replacing the one of a character no longer
 /// selected.
 pub(super) fn match_inspector_to_selection(
     mut commands: Commands,
     docks: Query<Entity, With<InspectorDock>>,
     selected_characters: Query<
-        (CharacterNameData, &Brain, Has<Mana>, Has<Inspector>),
+        (
+            CharacterNameData,
+            &Brain,
+            Has<Mana>,
+            Has<Enemy>,
+            Has<Inspector>,
+        ),
         With<SelectedCharacter>,
     >,
     inspectors: Query<(Entity, &InspectorOf)>,
@@ -143,33 +224,73 @@ pub(super) fn match_inspector_to_selection(
             commands.entity(inspector).despawn();
         }
     }
-    if let Some((character_name, brain, has_mana, false)) = selected_character {
-        let behavior_count = brain.definition().behaviors.len();
+    if let Some((character_name, brain, has_mana, is_enemy, false)) = selected_character {
         commands.spawn_scene(inspector_panel(
             dock,
             character_name.entity,
             character_name.display_name(),
             has_mana,
-            behavior_count,
+            is_enemy,
+            brain.definition(),
         ));
     }
 }
 
-/// Keeps a [`ScoreTrace`] on the inspected character only, since only the inspector shows one.
-pub(super) fn match_score_trace_to_inspector(
+/// Keeps a [`ScoreTrace`] on the characters whose last decision the workbench shows: the inspected
+/// one, and every character while the Ranges layer is shown.
+pub(super) fn match_score_traces_to_workbench(
     mut commands: Commands,
-    traced_characters: Query<Entity, (With<TracedForInspector>, Without<Inspector>)>,
-    untraced_characters: Query<Entity, (With<Inspector>, Without<ScoreTrace>)>,
+    layer_settings: Res<LayerSettings>,
+    characters: Query<
+        (
+            Entity,
+            Has<Inspector>,
+            Has<ScoreTrace>,
+            Has<TracedForWorkbench>,
+        ),
+        With<Brain>,
+    >,
 ) {
-    for character in &traced_characters {
-        commands
-            .entity(character)
-            .remove::<(ScoreTrace, TracedForInspector)>();
+    let shows_ranges = layer_settings.shows(DebugLayer::Ranges);
+    for (character, is_inspected, has_score_trace, is_traced_for_workbench) in &characters {
+        let needs_score_trace = is_inspected || shows_ranges;
+        if needs_score_trace && !has_score_trace {
+            commands
+                .entity(character)
+                .insert((ScoreTrace::default(), TracedForWorkbench));
+        } else if !needs_score_trace && is_traced_for_workbench {
+            commands
+                .entity(character)
+                .remove::<(ScoreTrace, TracedForWorkbench)>();
+        }
     }
-    for character in &untraced_characters {
-        commands
-            .entity(character)
-            .insert((ScoreTrace::default(), TracedForInspector));
+}
+
+/// Paints the filled part of the health slider red, over the theme color feathers gives it again
+/// whenever the slider is hovered, pressed or moved.
+pub(super) fn color_health_slider_bars(
+    mut character_sliders: Query<
+        (&CharacterSlider, &mut BackgroundGradient),
+        Changed<BackgroundGradient>,
+    >,
+) {
+    let bar_color = RED.base;
+    for (&character_slider, mut gradient) in &mut character_sliders {
+        if character_slider != CharacterSlider::Health {
+            continue;
+        }
+        let [Gradient::Linear(linear_gradient)] = &gradient.0[..] else {
+            continue;
+        };
+        let bar_stops = &linear_gradient.stops[..SLIDER_BAR_STOP_COUNT];
+        if bar_stops.iter().all(|stop| stop.color == bar_color) {
+            continue;
+        }
+        if let [Gradient::Linear(linear_gradient)] = &mut gradient.0[..] {
+            for stop in &mut linear_gradient.stops[..SLIDER_BAR_STOP_COUNT] {
+                stop.color = bar_color;
+            }
+        }
     }
 }
 
@@ -197,84 +318,6 @@ pub(super) fn match_character_sliders_to_inspected_character(
         if *value != shown_value {
             commands.entity(slider).try_insert(shown_value);
         }
-    }
-}
-
-/// Refreshes the inspector's status lines: what each slot holds and for how long, and the
-/// interrupt tier of a committed slot.
-pub(super) fn refresh_inspector_status(
-    virtual_time: Res<Time<Virtual>>,
-    inspected_character: Single<(Entity, &Brain), With<Inspector>>,
-    actions: ActionStatus,
-    mut readouts: Query<(&StatusLine, &mut Readout)>,
-    mut age_texts: Query<(&StatusLine, &mut Text), Without<CommitBadge>>,
-    mut commit_badges: Query<(&CommitBadge, &mut Text, &mut Visibility)>,
-) {
-    let (character, brain) = *inspected_character;
-    let now = virtual_time.elapsed_secs();
-    let mut motion_line = None;
-    let mut action_line = None;
-    for (behavior_name, started_at) in brain.running_behavior_starts() {
-        let Some(behavior) = brain
-            .definition()
-            .behaviors
-            .iter()
-            .find(|behavior| behavior.name == behavior_name)
-        else {
-            continue;
-        };
-        let age = format!("{:.1} s", now - started_at);
-        let committed_tier = behavior
-            .commit
-            .is_committed()
-            .then(|| behavior.commit.interrupt_tier());
-        if let Some(motion) = behavior.motion {
-            motion_line = Some(SlotSummary {
-                name: motion.name().to_owned(),
-                age: age.clone(),
-                committed_tier,
-            });
-        }
-        if let Some(action) = behavior.action {
-            let action_name = match action.key() {
-                Some(action_key) if actions.is_using(character, action_key) => {
-                    format!("{action_key} (in use)")
-                }
-                Some(action_key) => action_key.to_string(),
-                None => "Idle".to_owned(),
-            };
-            action_line = Some(SlotSummary {
-                name: action_name,
-                age,
-                committed_tier,
-            });
-        }
-    }
-    let slot_line = |status_line: StatusLine| match status_line {
-        StatusLine::Motion => motion_line.as_ref(),
-        StatusLine::Action => action_line.as_ref(),
-    };
-    for (&status_line, mut readout) in &mut readouts {
-        let value = slot_line(status_line).map_or_else(|| "-".to_owned(), |slot| slot.name.clone());
-        readout.set_if_neq(Readout { value });
-    }
-    for (&status_line, mut age_text) in &mut age_texts {
-        let age = slot_line(status_line).map_or("", |slot| &slot.age);
-        set_text_if_changed(&mut age_text, age);
-    }
-    for (badge, mut badge_text, mut badge_visibility) in &mut commit_badges {
-        let committed_tier = slot_line(badge.status_line).and_then(|slot| slot.committed_tier);
-        if let Some(committed_tier) = committed_tier {
-            set_text_if_changed(
-                &mut badge_text,
-                &format!("committed · tier {committed_tier}"),
-            );
-        }
-        badge_visibility.set_if_neq(if committed_tier.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
     }
 }
 
@@ -310,14 +353,8 @@ fn on_defeat_pressed(
     }
 }
 
-fn on_close_inspector_pressed(
-    _: On<Activate>,
-    mut commands: Commands,
-    selected_characters: Query<Entity, With<SelectedCharacter>>,
-) {
-    for character in &selected_characters {
-        commands.entity(character).remove::<SelectedCharacter>();
-    }
+fn on_close_inspector_pressed(_: On<Activate>, mut commands: Commands) {
+    select_character(&mut commands, None);
 }
 
 fn inspector_panel(
@@ -325,10 +362,18 @@ fn inspector_panel(
     character: Entity,
     title: String,
     has_mana: bool,
-    behavior_count: usize,
+    is_enemy: bool,
+    brain_definition: &'static BrainDefinition,
 ) -> impl Scene {
     let inspector_of = InspectorOf { character };
     let mana_slider = has_mana.then(|| bsn_list! { @character_slider(CharacterSlider::Mana) });
+    // Only enemies end on defeat; a villager at 0 health would stay dying forever.
+    let defeat_button = is_enemy.then(|| {
+        bsn_list! {
+            @text_button("Defeat", RoundedCorners::All)
+            on(on_defeat_pressed)
+        }
+    });
     let entity_id = format!("#{character}");
     bsn! {
         @pane()
@@ -336,12 +381,11 @@ fn inspector_panel(
         ChildOf(dock)
         Node {
             width: INSPECTOR_WIDTH,
+            min_height: px(0),
         }
         Children [
             @pane_header()
             Children [
-                @awareness_dot(character)
-                --
                 @label(title)
                 --
                 @label_dim(entity_id)
@@ -360,38 +404,36 @@ fn inspector_panel(
             @brain_controls()
             --
             @pane_body()
+            ScrollArea
             Node {
-                row_gap: px(8),
                 padding: px(8),
+                min_height: px(0),
+                overflow: Overflow::scroll_y(),
             }
             Children [
+                // Never shrinks, so a long inspector scrolls rather than squashing the rows that
+                // clip their content.
                 Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
+                    flex_shrink: 0.0,
+                    row_gap: px(8),
                 }
                 Children [
-                    @character_slider(CharacterSlider::Health)
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(4),
+                    }
                     Children [
-                        @text_button("Defeat", RoundedCorners::All)
-                        on(on_defeat_pressed)
+                        @character_slider(CharacterSlider::Health)
+                        Children [ {defeat_button} ]
+                        --
+                        {mana_slider}
                     ]
                     --
-                    {mana_slider}
-                ]
-                --
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(2),
-                }
-                Children [
-                    @slot_readout("motion", StatusLine::Motion)
+                    @behavior_section(brain_definition)
                     --
-                    @slot_readout("action", StatusLine::Action)
+                    @hint_section()
                 ]
-                --
-                @behavior_section(behavior_count)
-                --
-                @hint_section()
             ]
         ]
     }
@@ -417,35 +459,12 @@ fn character_slider(character_slider: CharacterSlider) -> impl Scene {
     }
 }
 
-/// A slot's readout with its [`CommitBadge`], and on the right how long the slot has held its
-/// behavior.
-fn slot_readout(name: &'static str, status_line: StatusLine) -> impl Scene {
-    bsn! {
-        @readout(name, size::SMALL_FONT, ROW_NAME_WIDTH)
-        ~{status_line}
-        Children [
-            @commit_badge(status_line)
-            --
-            @flex_spacer()
-            --
-            @dim_mono_text(size::EXTRA_SMALL_FONT)
-            ~{status_line}
-        ]
-    }
-}
-
-fn commit_badge(status_line: StatusLine) -> impl Scene {
-    bsn! {
-        @mono_text(size::EXTRA_SMALL_FONT)
-        ~{CommitBadge { status_line }}
-        Visibility::Hidden
-        Node {
-            margin: UiRect::left(px(4)),
-            padding: UiRect::horizontal(px(4)),
-            border: px(1),
-            border_radius: BorderRadius::all(px(3)),
-        }
-        BorderColor::all({ORANGE.dim})
-        TextColor({ORANGE.bright})
+/// A score or input as the inspector shows it: `none` when missing, and `far` when out of reach,
+/// which a reach fraction reports as `f32::MAX`.
+pub(super) fn format_trace_value(value: Option<f32>) -> String {
+    match value {
+        None => "none".to_owned(),
+        Some(value) if value >= f32::MAX => "far".to_owned(),
+        Some(value) => format!("{value:.2}"),
     }
 }

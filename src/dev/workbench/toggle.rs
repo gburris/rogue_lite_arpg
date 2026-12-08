@@ -1,7 +1,4 @@
 use bevy::diagnostic::{DiagnosticPath, DiagnosticsStore};
-use bevy::ecs::system::SystemParam;
-use bevy::picking::hover::HoverMap;
-use bevy::picking::pointer::{PointerId, PointerLocation};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use bevy_enhanced_input::prelude::ContextActivity;
@@ -10,6 +7,7 @@ use super::Workbench;
 use super::inspector::InspectorDock;
 use super::layers::layer_panel;
 use super::sandbox_panels::{player_panel, spawn_panel, world_panel};
+use super::timeline::TimelineDock;
 use super::top_bar::{collect_top_bar_diagnostic_paths, top_bar};
 use crate::prelude::*;
 
@@ -77,52 +75,6 @@ pub(super) fn match_combat_controls_to_workbench(
     }
 }
 
-/// Where the mouse is in the world, and whether it is over a workbench panel instead, where its
-/// clicks belong to the panel.
-#[derive(SystemParam)]
-pub(super) struct WorldPointer<'w, 's> {
-    hover_map: Res<'w, HoverMap>,
-    workbench_nodes: Query<'w, 's, (), With<Workbench>>,
-    parents: Query<'w, 's, &'static ChildOf>,
-    pointers: Query<'w, 's, (&'static PointerId, &'static PointerLocation)>,
-    camera: Single<'w, 's, (&'static Camera, &'static GlobalTransform), With<Camera2d>>,
-}
-
-impl WorldPointer<'_, '_> {
-    /// Whether the mouse is over one of the workbench's panels.
-    pub(super) fn is_over_workbench(&self) -> bool {
-        self.hover_map.get(&PointerId::Mouse).is_some_and(|hits| {
-            hits.keys().any(|&entity| {
-                std::iter::once(entity)
-                    .chain(self.parents.iter_ancestors(entity))
-                    .any(|ancestor| self.workbench_nodes.contains(ancestor))
-            })
-        })
-    }
-
-    /// The mouse's position in the viewport, while it is in the window.
-    pub(super) fn viewport_position(&self) -> Option<Vec2> {
-        self.pointers
-            .iter()
-            .find(|(pointer_id, _)| **pointer_id == PointerId::Mouse)
-            .and_then(|(_, pointer_location)| pointer_location.location())
-            .map(|location| location.position)
-    }
-
-    /// The world position the camera shows at `viewport_position`.
-    pub(super) fn viewport_to_world(&self, viewport_position: Vec2) -> Option<Vec2> {
-        let (camera, camera_transform) = *self.camera;
-        camera
-            .viewport_to_world_2d(camera_transform, viewport_position)
-            .ok()
-    }
-
-    /// The world position under the mouse.
-    pub(super) fn world_position(&self) -> Option<Vec2> {
-        self.viewport_to_world(self.viewport_position()?)
-    }
-}
-
 fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> impl Scene {
     bsn! {
         Workbench
@@ -145,7 +97,8 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> 
             --
             Node {
                 width: percent(100),
-                justify_content: JustifyContent::SpaceBetween,
+                flex_grow: 1.0,
+                min_height: px(0),
                 align_items: AlignItems::FlexStart,
             }
             Pickable::IGNORE
@@ -165,8 +118,20 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> 
                     @{world_panel}
                 ]
                 --
-                InspectorDock
+                TimelineDock
                 Node {
+                    flex_grow: 1.0,
+                    align_self: AlignSelf::Stretch,
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::FlexEnd,
+                    margin: UiRect::horizontal(px(8)),
+                }
+                Pickable::IGNORE
+                --
+                InspectorDock
+                // Stretched to the window's bottom, so a long inspector scrolls inside it.
+                Node {
+                    align_self: AlignSelf::Stretch,
                     flex_direction: FlexDirection::Column,
                 }
                 Pickable::IGNORE

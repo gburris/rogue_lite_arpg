@@ -466,7 +466,7 @@ cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.t
 | F5 | Dev | Pauses or resumes game time |
 | F7 | Dev | When paused, runs one frame of exactly one fixed step |
 | `` ` `` | Dev | Opens or closes the workbench (see below) |
-| 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Activity and Physics layers, which stay drawn while the workbench is closed. |
+| 1–5 | Dev, workbench open | Shows or hides the Perception, Motion, Ranges, Activity and Physics layers, which stay drawn while the workbench is closed. |
 | Delete | Dev, workbench open | Despawns the selected character |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent
@@ -474,7 +474,13 @@ average and slower than 60 fps.
 
 The workbench has a top bar of time controls and the `game/ai/...` counts, and these panels:
 
-- **Layers** shows or hides each debug layer.
+- **Layers** shows or hides each debug layer. The Perception layer draws each vision cone and
+  location hint, with a line to each hint: solid while tracked, dashed while only believed. The
+  Motion layer draws a gray arrow for the velocity each character's motion asks for, dashed while
+  its brain re-scores the motion and solid while it is committed, and a white one for the velocity
+  it moves at. It also draws in gray where the motion is going: an orbit's circle, a dash's,
+  walk's or return home's end, or a swoop's curve. The Ranges layer rings each character at the
+  reach of each of its action and motion sources, and draws each home area and its arrival radius.
 - **Spawn** picks an enemy kind. While one is picked, clicking the world places that enemy, and
   holding the button keeps placing more under the mouse.
 - **Player** has an Invincible checkbox that makes the player immune to damage.
@@ -482,5 +488,12 @@ The workbench has a top bar of time controls and the `game/ai/...` counts, and t
   current one, and defeats every enemy.
 - **Inspector** opens when you click a character with a brain. It freezes, steps or clears that
   character's brain, sets its health and mana, defeats it, and shows what its brain is doing.
+  Expanding a behavior row plots each consideration's curve, with a dot at the input it scored.
+- **Timeline** opens with the inspector, along the bottom. Over the last 12 seconds of game time,
+  it shows the motions the inspected character ran, each use that took effect, and each change in
+  its location hint about the player. A red tick marks a flip-flop: its brain swapped a
+  motion behavior out and back in within 0.6 s, with no committed behavior between. While the
+  game is paused, pressing a lane shows the decision made at that moment in the inspector's
+  behavior list, until the game resumes.
 
 Dragging any character, the player included, moves it.

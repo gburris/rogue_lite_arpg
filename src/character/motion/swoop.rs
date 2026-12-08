@@ -44,6 +44,14 @@ pub(super) struct SwoopProgress {
     blocked_timer: BlockedTimer,
 }
 
+impl SwoopProgress {
+    /// `None` before the swoop takes flight.
+    #[cfg(feature = "dev")]
+    pub(super) fn curve(&self) -> Option<CubicSegment<Vec2>> {
+        self.path.map(|path| path.curve)
+    }
+}
+
 impl MotionProgress for SwoopProgress {
     type Tuning = Swoop;
 

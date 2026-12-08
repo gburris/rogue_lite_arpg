@@ -1,0 +1,365 @@
+use std::collections::VecDeque;
+
+use bevy::prelude::*;
+
+use super::inspector::Inspector;
+use crate::prelude::*;
+
+/// Game seconds the timeline shows.
+pub(super) const TIMELINE_SPAN: f32 = 12.0;
+
+/// Longest a motion behavior can hold the slot before the behavior it replaced wins it back, for
+/// the two swaps to count as a flip-flop, in seconds of game time.
+const FLIP_FLOP_WINDOW: f32 = 0.6;
+
+/// A flip-flop is the first of three motion behaviors coming back after the second.
+const FLIP_FLOP_BEHAVIOR_COUNT: usize = 3;
+
+/// The inspected character's last [`TIMELINE_SPAN`] seconds, recorded since its timeline opened.
+#[derive(Component, Clone, Debug, Default)]
+pub(super) struct TimelineRecord {
+    motion_spans: VecDeque<MotionSpan>,
+    motion_ends: VecDeque<RecordedMotionEnd>,
+    recent_motion_behaviors: VecDeque<Option<RunningBehaviorInfo>>,
+    flip_flop_times: VecDeque<f32>,
+    action_uses: VecDeque<RecordedActionUse>,
+    perception_changes: VecDeque<RecordedPerceptionChange>,
+    player_hint: PlayerHintState,
+    decisions: VecDeque<RecordedDecision>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct RecordedDecision {
+    pub(super) score_trace: ScoreTrace,
+    pub(super) running_behaviors: Vec<RunningBehaviorInfo>,
+}
+
+/// A motion, or an empty slot, from `started_at` until the next span starts.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct MotionSpan {
+    pub(super) motion: Option<MotionKey>,
+    pub(super) started_at: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RecordedMotionEnd {
+    pub(super) motion: MotionKey,
+    pub(super) ended_at: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RecordedActionUse {
+    pub(super) key: ActionKey,
+    pub(super) took_effect_at: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RecordedPerceptionChange {
+    pub(super) change: PerceptionChange,
+    pub(super) happened_at: f32,
+}
+
+/// The hint about the player, as last recorded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PlayerHintState {
+    /// Nothing recorded yet, so the first reading marks no change.
+    #[default]
+    Unrecorded,
+    Absent,
+    Present {
+        is_in_sight: bool,
+        is_recently_hit: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PerceptionChange {
+    Noticed,
+    RegainedSight,
+    LostSight,
+    Forgot,
+    Hit,
+}
+
+impl TimelineRecord {
+    pub(super) fn motion_spans(&self) -> &VecDeque<MotionSpan> {
+        &self.motion_spans
+    }
+
+    pub(super) fn motion_ends(&self) -> &VecDeque<RecordedMotionEnd> {
+        &self.motion_ends
+    }
+
+    pub(super) fn flip_flop_times(&self) -> &VecDeque<f32> {
+        &self.flip_flop_times
+    }
+
+    pub(super) fn action_uses(&self) -> &VecDeque<RecordedActionUse> {
+        &self.action_uses
+    }
+
+    pub(super) fn perception_changes(&self) -> &VecDeque<RecordedPerceptionChange> {
+        &self.perception_changes
+    }
+
+    fn record_motion(&mut self, motion: Option<MotionKey>, now: f32) {
+        if self
+            .motion_spans
+            .back()
+            .is_none_or(|span| span.motion != motion)
+        {
+            self.motion_spans.push_back(MotionSpan {
+                motion,
+                started_at: now,
+            });
+        }
+    }
+
+    fn record_motion_end(&mut self, motion: MotionKey, now: f32) {
+        self.motion_ends.push_back(RecordedMotionEnd {
+            motion,
+            ended_at: now,
+        });
+    }
+
+    /// Notes a flip-flop when the brain swaps a motion behavior out and back in within
+    /// [`FLIP_FLOP_WINDOW`]. Empty slots and committed behaviors don't count: the game ends those,
+    /// not a decision.
+    fn record_motion_behavior(&mut self, behavior: Option<RunningBehaviorInfo>, now: f32) {
+        let name = behavior.map(|running| running.name);
+        if self
+            .recent_motion_behaviors
+            .back()
+            .is_some_and(|last| last.map(|running| running.name) == name)
+        {
+            return;
+        }
+        self.recent_motion_behaviors.push_back(behavior);
+        if self.recent_motion_behaviors.len() > FLIP_FLOP_BEHAVIOR_COUNT {
+            self.recent_motion_behaviors.pop_front();
+        }
+        let &mut [Some(first), Some(middle), Some(last)] =
+            self.recent_motion_behaviors.make_contiguous()
+        else {
+            return;
+        };
+        let is_flip_flop = [first, middle, last]
+            .iter()
+            .all(|running| !running.is_committed)
+            && first.name == last.name
+            && last.started_at - middle.started_at <= FLIP_FLOP_WINDOW;
+        if is_flip_flop {
+            self.flip_flop_times.push_back(now);
+        }
+    }
+
+    /// Of several decisions in one frame, only the last is kept.
+    fn record_decision(&mut self, score_trace: &ScoreTrace, brain: &Brain) {
+        if score_trace.behavior_explanations.is_empty()
+            || self
+                .decisions
+                .back()
+                .is_some_and(|decision| score_trace.decided_at <= decision.score_trace.decided_at)
+        {
+            return;
+        }
+        self.decisions.push_back(RecordedDecision {
+            score_trace: score_trace.clone(),
+            running_behaviors: brain.list_running_behaviors().collect(),
+        });
+    }
+
+    /// The last decision made at or before `time`.
+    pub(super) fn find_decision_at(&self, time: f32) -> Option<&RecordedDecision> {
+        self.decisions
+            .iter()
+            .rev()
+            .find(|decision| decision.score_trace.decided_at <= time)
+    }
+
+    /// The last decision made at or after `since` in which a behavior with an action was running.
+    pub(super) fn find_last_action_decision(
+        &self,
+        definition: &BrainDefinition,
+        since: f32,
+    ) -> Option<&RecordedDecision> {
+        self.decisions
+            .iter()
+            .rev()
+            .take_while(|decision| decision.score_trace.decided_at >= since)
+            .find(|decision| {
+                decision.running_behaviors.iter().any(|running| {
+                    definition.behaviors.iter().any(|behavior| {
+                        behavior.name == running.name && behavior.action_key().is_some()
+                    })
+                })
+            })
+    }
+
+    fn record_action_use(&mut self, key: ActionKey, now: f32) {
+        self.action_uses.push_back(RecordedActionUse {
+            key,
+            took_effect_at: now,
+        });
+    }
+
+    fn record_player_hint(&mut self, player_hint: PlayerHintState, now: f32) {
+        for change in list_perception_changes(self.player_hint, player_hint) {
+            self.perception_changes.push_back(RecordedPerceptionChange {
+                change,
+                happened_at: now,
+            });
+        }
+        self.player_hint = player_hint;
+    }
+
+    fn drop_records_before_window(&mut self, now: f32) {
+        let window_start = now - TIMELINE_SPAN;
+        drop_records_replaced_before(&mut self.motion_spans, window_start, |span| span.started_at);
+        drop_records_replaced_before(&mut self.decisions, window_start, |decision| {
+            decision.score_trace.decided_at
+        });
+        drop_records_before(&mut self.action_uses, window_start, |action_use| {
+            action_use.took_effect_at
+        });
+        drop_records_before(&mut self.motion_ends, window_start, |motion_end| {
+            motion_end.ended_at
+        });
+        drop_records_before(
+            &mut self.flip_flop_times,
+            window_start,
+            |&flip_flopped_at| flip_flopped_at,
+        );
+        drop_records_before(&mut self.perception_changes, window_start, |change| {
+            change.happened_at
+        });
+    }
+}
+
+fn drop_records_before<T>(
+    records: &mut VecDeque<T>,
+    window_start: f32,
+    happened_at: impl Fn(&T) -> f32,
+) {
+    while records
+        .front()
+        .is_some_and(|record| happened_at(record) < window_start)
+    {
+        records.pop_front();
+    }
+}
+
+/// Keeps the record still in effect at `window_start`.
+fn drop_records_replaced_before<T>(
+    records: &mut VecDeque<T>,
+    window_start: f32,
+    started_at: impl Fn(&T) -> f32,
+) {
+    while records
+        .get(1)
+        .is_some_and(|next_record| started_at(next_record) <= window_start)
+    {
+        records.pop_front();
+    }
+}
+
+fn list_perception_changes(
+    previous: PlayerHintState,
+    current: PlayerHintState,
+) -> Vec<PerceptionChange> {
+    match (previous, current) {
+        (PlayerHintState::Unrecorded, _)
+        | (_, PlayerHintState::Unrecorded)
+        | (PlayerHintState::Absent, PlayerHintState::Absent) => Vec::new(),
+        (
+            PlayerHintState::Absent,
+            PlayerHintState::Present {
+                is_recently_hit, ..
+            },
+        ) => {
+            let mut changes = vec![PerceptionChange::Noticed];
+            if is_recently_hit {
+                changes.push(PerceptionChange::Hit);
+            }
+            changes
+        }
+        (PlayerHintState::Present { .. }, PlayerHintState::Absent) => {
+            vec![PerceptionChange::Forgot]
+        }
+        (
+            PlayerHintState::Present {
+                is_in_sight: was_in_sight,
+                is_recently_hit: was_recently_hit,
+            },
+            PlayerHintState::Present {
+                is_in_sight,
+                is_recently_hit,
+            },
+        ) => {
+            let mut changes = Vec::new();
+            if is_in_sight && !was_in_sight {
+                changes.push(PerceptionChange::RegainedSight);
+            }
+            if was_in_sight && !is_in_sight {
+                changes.push(PerceptionChange::LostSight);
+            }
+            if is_recently_hit && !was_recently_hit {
+                changes.push(PerceptionChange::Hit);
+            }
+            changes
+        }
+    }
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.add_observer(on_action_took_effect)
+        .add_observer(on_motion_finished)
+        .add_systems(Update, record_timeline.in_set(InGameSystems::Measure));
+}
+
+fn record_timeline(
+    virtual_time: Res<Time<Virtual>>,
+    inspected_character: Single<(Entity, &Brain, Option<&ScoreTrace>), With<Inspector>>,
+    players: Query<(), With<Player>>,
+    known_targets: KnownTargets,
+    mut timeline_record: Single<&mut TimelineRecord>,
+) {
+    let (character, brain, score_trace) = *inspected_character;
+    let now = virtual_time.elapsed_secs();
+    let player_hint = known_targets
+        .hints(character)
+        .find(|hint| players.contains(hint.subject()))
+        .map_or(PlayerHintState::Absent, |hint| PlayerHintState::Present {
+            is_in_sight: hint.is_in_sight(),
+            is_recently_hit: hint.is_recently_hit(),
+        });
+    timeline_record.record_motion(brain.motion(), now);
+    timeline_record.record_motion_behavior(brain.motion_behavior(), now);
+    timeline_record.record_player_hint(player_hint, now);
+    if let Some(score_trace) = score_trace {
+        timeline_record.record_decision(score_trace, brain);
+    }
+    timeline_record.drop_records_before_window(now);
+}
+
+fn on_motion_finished(
+    finished: On<MotionFinished>,
+    virtual_time: Res<Time<Virtual>>,
+    inspected_characters: Query<(), With<Inspector>>,
+    mut timeline_record: Single<&mut TimelineRecord>,
+) {
+    if inspected_characters.contains(finished.character) {
+        timeline_record.record_motion_end(finished.key, virtual_time.elapsed_secs());
+    }
+}
+
+fn on_action_took_effect(
+    took_effect: On<ActionTookEffect>,
+    virtual_time: Res<Time<Virtual>>,
+    inspected_characters: Query<(), With<Inspector>>,
+    mut timeline_record: Single<&mut TimelineRecord>,
+) {
+    if inspected_characters.contains(took_effect.holder) {
+        timeline_record.record_action_use(took_effect.key, virtual_time.elapsed_secs());
+    }
+}

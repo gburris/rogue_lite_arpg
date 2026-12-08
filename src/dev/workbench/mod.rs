@@ -2,14 +2,18 @@ mod behavior_list;
 mod brain_controls;
 mod collapsible;
 mod colors;
+mod consideration_row;
 mod cooldown_wheel;
 mod gizmos;
 mod hint_list;
 mod inspector;
 mod layers;
+mod motion_gizmos;
 mod sandbox_panels;
 mod selection;
 mod tags;
+mod timeline;
+mod timeline_record;
 mod toggle;
 mod top_bar;
 mod widgets;
@@ -23,8 +27,6 @@ use bevy::feathers::theme::UiTheme;
 use bevy::prelude::*;
 use bevy::settings::SettingsPlugin;
 use bevy::time::common_conditions::on_real_timer;
-use bevy::transform::TransformSystems;
-use bevy::ui::UiSystems;
 
 use self::layers::{DebugLayer, LayerSettings, layer_is_shown};
 use self::sandbox_panels::SpawnTool;
@@ -41,14 +43,20 @@ const PANEL_REFRESH_INTERVAL: Duration = Duration::from_millis(100);
 pub(super) fn plugin(app: &mut App) {
     // Before the settings load, so the file fills it in.
     app.init_resource::<LayerSettings>();
+    // A leaf with gizmo groups, observers or systems outside `Update` registers them in its own
+    // plugin, along with its systems that need no order. The chains below order the panels'
+    // systems across leaves.
     app.add_plugins((
         FeathersPlugins,
         PhysicsDebugPlugin,
         SettingsPlugin::new(SETTINGS_APP_NAME),
+        cooldown_wheel::plugin,
         gizmos::plugin,
+        motion_gizmos::plugin,
+        timeline_record::plugin,
+        tags::plugin,
     ))
     .insert_resource(UiTheme(create_dark_theme()))
-    .add_observer(cooldown_wheel::on_action_took_effect)
     .configure_sets(
         Update,
         PanelRefreshSystems
@@ -65,7 +73,8 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     layers::toggle_layers_by_key.run_if(any_with_component::<Workbench>),
                     layers::enable_shown_layer_gizmos,
-                    gizmos::animate_untracked_hint_dashes.run_if(layer_is_shown(DebugLayer::Hints)),
+                    gizmos::animate_untracked_hint_dashes
+                        .run_if(layer_is_shown(DebugLayer::Perception)),
                 )
                     .chain(),
                 (
@@ -85,12 +94,8 @@ pub(super) fn plugin(app: &mut App) {
             (
                 toggle::match_cursor_to_workbench,
                 toggle::match_combat_controls_to_workbench,
-                gizmos::draw_sight.run_if(layer_is_shown(DebugLayer::Sight)),
-                gizmos::draw_hints.run_if(layer_is_shown(DebugLayer::Hints)),
-                gizmos::draw_activity_rings.run_if(layer_is_shown(DebugLayer::Activity)),
                 selection::draw_selected_character_ring,
                 hint_list::highlight_hovered_hint,
-                cooldown_wheel::tick_use_flashes,
             )
                 .in_set(InGameSystems::HudOverlay),
             (
@@ -101,28 +106,33 @@ pub(super) fn plugin(app: &mut App) {
                     sandbox_panels::match_spawn_kind_buttons_to_tool,
                     sandbox_panels::match_recipe_select_to_map,
                     inspector::match_inspector_to_selection,
-                    inspector::match_score_trace_to_inspector,
+                    inspector::match_score_traces_to_workbench,
+                    timeline::match_timeline_to_inspector,
+                    consideration_row::add_curve_plot_images,
+                    timeline::clear_scrub_unless_paused,
                     inspector::match_character_sliders_to_inspected_character,
+                    inspector::color_health_slider_bars,
                     (
-                        tags::spawn_enemy_tags.run_if(layer_is_shown(DebugLayer::Activity)),
-                        tags::despawn_enemy_tags.run_if(not(layer_is_shown(DebugLayer::Activity))),
+                        tags::spawn_character_tags.run_if(layer_is_shown(DebugLayer::Activity)),
+                        tags::despawn_character_tags
+                            .run_if(not(layer_is_shown(DebugLayer::Activity))),
                     ),
                 )
                     .chain()
                     .in_set(InGameSystems::HudOverlay),
                 (
                     top_bar::refresh_top_bar_readouts,
-                    inspector::refresh_inspector_status,
                     brain_controls::refresh_brain_controls,
                     behavior_list::refresh_behavior_list,
+                    consideration_row::refresh_consideration_rows,
                     hint_list::refresh_hint_list,
+                    timeline::refresh_timeline,
                     sandbox_panels::refresh_seed_readout,
                     (
-                        tags::refresh_enemy_tags,
+                        tags::refresh_character_tags,
                         cooldown_wheel::refresh_cooldown_wheels,
                     )
                         .run_if(layer_is_shown(DebugLayer::Activity)),
-                    colors::refresh_awareness_dots,
                     widgets::refresh_readout_texts,
                     widgets::refresh_meter_fills,
                 )
@@ -131,14 +141,6 @@ pub(super) fn plugin(app: &mut App) {
             )
                 .chain(),
         ),
-    )
-    // After the camera follows the player and before UI layout, so tags never trail the camera.
-    .add_systems(
-        PostUpdate,
-        tags::place_tags_above_enemies
-            .after(TransformSystems::Propagate)
-            .before(UiSystems::Layout)
-            .run_if(layer_is_shown(DebugLayer::Activity)),
     );
 }
 

@@ -56,6 +56,22 @@ impl WanderProgress {
         matches!(self.phase, Some(WanderPhase::Walking { .. }))
     }
 
+    /// Where the current walk ends; `None` while pausing.
+    #[cfg(feature = "dev")]
+    pub(super) fn find_walk_end_point(
+        &self,
+        wander: &Wander,
+        position: Vec2,
+        max_speed: f32,
+        now: f32,
+    ) -> Option<Vec2> {
+        let Some(WanderPhase::Walking { until }) = self.phase else {
+            return None;
+        };
+        let walk_seconds = (until - now).max(0.0);
+        Some(position + self.direction * max_speed * wander.speed_scale * walk_seconds)
+    }
+
     fn pick_steering_direction(&mut self, wander: &Wander, input: &SteerInput) -> Option<Vec2> {
         let walk_blocked = self.is_walking()
             && input.tick_blocked_timer(&mut self.blocked_timer, WANDER_BLOCKED_SECONDS);

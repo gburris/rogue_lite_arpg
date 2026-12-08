@@ -6,7 +6,7 @@ use super::scoring::score_behavior;
 
 /// Score multiplier a behavior keeps over challengers while it holds a slot, so
 /// a near-tie does not flip the character back and forth between ticks.
-const MOMENTUM: f32 = 1.25;
+pub(super) const MOMENTUM: f32 = 1.25;
 
 /// Why a behavior sits out a decision unscored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,16 +30,6 @@ impl SkipReason {
             Self::RunningCommitted => "running committed",
             Self::StartRollWaiting => "missed start roll",
             Self::Unavailable => "unavailable",
-        }
-    }
-
-    /// A shorter [`Self::label`] that fits a narrow column.
-    pub const fn short_label(self) -> &'static str {
-        match self {
-            Self::SlotCommitted => "held",
-            Self::RunningCommitted => "commit",
-            Self::StartRollWaiting => "roll",
-            Self::Unavailable => "n/a",
         }
     }
 }

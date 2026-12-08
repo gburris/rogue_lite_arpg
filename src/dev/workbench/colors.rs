@@ -1,6 +1,5 @@
 use bevy::prelude::*;
 
-use super::widgets::dot;
 use crate::prelude::*;
 
 pub(super) const AMBER: WorkbenchColor = WorkbenchColor::from_hue(0.13, 80.0);
@@ -30,23 +29,21 @@ impl WorkbenchColor {
     }
 }
 
-/// The color of an activity ring while its character runs `motion`. The hues keep clear of the
-/// ones that already mean something under a character: red hints, amber awareness, green sight
-/// and the blue selection.
+/// The color that marks `motion` in the tags, the Ranges layer and the timeline. The hues keep
+/// at least 30 degrees from red hints, amber awareness, green sight and the blue selection, which
+/// leaves room for only eight, one per motion of the mage, who has the most. A motion of another
+/// character shares the hue of the mage's motion closest to it in intent.
 pub(super) fn motion_color(motion: MotionKey) -> WorkbenchColor {
     match motion {
         MotionKey::Idle => GRAY,
-        MotionKey::Wander => WorkbenchColor::from_hue(0.12, 195.0),
-        MotionKey::ReturnToHome => WorkbenchColor::from_hue(0.12, 175.0),
-        MotionKey::Chase => WorkbenchColor::from_hue(0.16, 0.0),
-        MotionKey::StepIn => WorkbenchColor::from_hue(0.16, 340.0),
-        MotionKey::Swoop => WorkbenchColor::from_hue(0.16, 320.0),
-        MotionKey::Orbit => WorkbenchColor::from_hue(0.14, 300.0),
-        MotionKey::KeepDistance => WorkbenchColor::from_hue(0.14, 125.0),
-        MotionKey::Kite => WorkbenchColor::from_hue(0.14, 100.0),
-        MotionKey::Flee => WorkbenchColor::from_hue(0.14, 215.0),
-        MotionKey::Slide => WorkbenchColor::from_hue(0.12, 280.0),
-        MotionKey::Sidestep => WorkbenchColor::from_hue(0.12, 235.0),
+        MotionKey::Wander => WorkbenchColor::from_hue(0.12, 180.0),
+        MotionKey::ReturnToHome => WorkbenchColor::from_hue(0.12, 202.0),
+        MotionKey::Sidestep | MotionKey::Flee => WorkbenchColor::from_hue(0.12, 225.0),
+        MotionKey::Orbit => WorkbenchColor::from_hue(0.14, 285.0),
+        MotionKey::Slide => WorkbenchColor::from_hue(0.14, 308.0),
+        MotionKey::StepIn | MotionKey::Swoop => WorkbenchColor::from_hue(0.16, 332.0),
+        MotionKey::Chase => WorkbenchColor::from_hue(0.16, 355.0),
+        MotionKey::KeepDistance | MotionKey::Kite => WorkbenchColor::from_hue(0.14, 115.0),
     }
 }
 
@@ -67,40 +64,6 @@ impl Awareness {
             Self::Noticed => AMBER,
             Self::Engaged => RED,
         }
-    }
-}
-
-/// Links a dot in a panel or tag to the character whose [`Awareness`] it shows.
-#[derive(Component, Clone, Copy, Debug)]
-#[relationship(relationship_target = AwarenessDots)]
-pub(super) struct AwarenessDotOf {
-    character: Entity,
-}
-
-/// The dots showing this character's [`Awareness`].
-#[derive(Component, Debug)]
-#[relationship_target(relationship = AwarenessDotOf)]
-pub(super) struct AwarenessDots(Vec<Entity>);
-
-/// A dot in the color of `character`'s [`Awareness`].
-pub(super) fn awareness_dot(character: Entity) -> impl Scene {
-    bsn! {
-        @dot()
-        ~{AwarenessDotOf { character }}
-        BackgroundColor({Awareness::Unaware.color().bright})
-    }
-}
-
-/// Colors each awareness dot with its character's [`Awareness`].
-pub(super) fn refresh_awareness_dots(
-    mut dots: Query<(&AwarenessDotOf, &mut BackgroundColor)>,
-    known_targets: KnownTargets,
-) {
-    for (dot_of, mut background) in &mut dots {
-        let color = read_awareness(dot_of.character, &known_targets)
-            .color()
-            .bright;
-        background.set_if_neq(BackgroundColor(color));
     }
 }
 

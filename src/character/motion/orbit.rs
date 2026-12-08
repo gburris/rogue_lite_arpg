@@ -56,6 +56,13 @@ pub(super) struct OrbitProgress {
 }
 
 impl OrbitProgress {
+    /// The distance held until the orbit rerolls; `None` before its first step.
+    #[cfg(feature = "dev")]
+    pub(super) fn circling_radius(&self, orbit: &Orbit) -> Option<f32> {
+        self.direction
+            .map(|_| orbit.distance_range.center() + self.distance_offset)
+    }
+
     fn roll_distance_offset(&mut self, orbit: &Orbit) {
         self.distance_offset = orbit.distance_offset_spread.pick_random_value();
     }

@@ -5,51 +5,68 @@ use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
 use super::collapsible::collapsible_panel;
-use super::gizmos::{ActivityRingGizmos, HintGizmos, SightGizmos, UntrackedHintGizmos};
+use super::gizmos::{PerceptionGizmos, UntrackedHintGizmos};
+use super::motion_gizmos::{MotionGizmos, RangeGizmos, UncommittedMotionGizmos};
 use super::widgets::{key_hint_checkbox, key_name, set_marker_if_changed};
 use crate::prelude::*;
 
 /// A group of world drawing that the workbench shows or hides as one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
 pub(super) enum DebugLayer {
-    Sight,
-    Hints,
+    Perception,
+    Motion,
+    Ranges,
     Activity,
     Physics,
 }
 
 impl DebugLayer {
-    pub(super) const ALL: [Self; 4] = [Self::Sight, Self::Hints, Self::Activity, Self::Physics];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Perception,
+        Self::Motion,
+        Self::Ranges,
+        Self::Activity,
+        Self::Physics,
+    ];
 
     /// The number key that shows or hides this layer while the workbench is open.
     fn key(self) -> KeyCode {
         match self {
-            Self::Sight => KeyCode::Digit1,
-            Self::Hints => KeyCode::Digit2,
-            Self::Activity => KeyCode::Digit6,
-            Self::Physics => KeyCode::Digit8,
+            Self::Perception => KeyCode::Digit1,
+            Self::Motion => KeyCode::Digit2,
+            Self::Ranges => KeyCode::Digit3,
+            Self::Activity => KeyCode::Digit4,
+            Self::Physics => KeyCode::Digit5,
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Self::Sight => "Sight",
-            Self::Hints => "Hints",
+            Self::Perception => "Perception",
+            Self::Motion => "Motion",
+            Self::Ranges => "Ranges",
             Self::Activity => "Activity",
             Self::Physics => "Physics",
         }
     }
 
-    /// Turns this layer's gizmo groups on or off. The Activity layer's tags are UI, so only its
-    /// rings are gizmos.
+    /// Turns this layer's gizmo groups on or off. The Activity layer's tags are UI, so it has
+    /// none.
     pub(super) fn set_gizmos_enabled(self, config_store: &mut GizmoConfigStore, enabled: bool) {
         match self {
-            Self::Sight => config_store.config_mut::<SightGizmos>().0.enabled = enabled,
-            Self::Hints => {
-                config_store.config_mut::<HintGizmos>().0.enabled = enabled;
+            Self::Perception => {
+                config_store.config_mut::<PerceptionGizmos>().0.enabled = enabled;
                 config_store.config_mut::<UntrackedHintGizmos>().0.enabled = enabled;
             }
-            Self::Activity => config_store.config_mut::<ActivityRingGizmos>().0.enabled = enabled,
+            Self::Motion => {
+                config_store.config_mut::<MotionGizmos>().0.enabled = enabled;
+                config_store
+                    .config_mut::<UncommittedMotionGizmos>()
+                    .0
+                    .enabled = enabled;
+            }
+            Self::Ranges => config_store.config_mut::<RangeGizmos>().0.enabled = enabled,
+            Self::Activity => {}
             Self::Physics => {
                 config_store.config_mut::<PhysicsGizmos>().0.enabled = enabled;
                 config_store.config_mut::<CameraGizmos>().0.enabled = enabled;
@@ -58,8 +75,12 @@ impl DebugLayer {
     }
 }
 
-const _: () = match DebugLayer::Sight {
-    DebugLayer::Sight | DebugLayer::Hints | DebugLayer::Activity | DebugLayer::Physics => {}
+const _: () = match DebugLayer::Perception {
+    DebugLayer::Perception
+    | DebugLayer::Motion
+    | DebugLayer::Ranges
+    | DebugLayer::Activity
+    | DebugLayer::Physics => {}
 };
 
 /// The layers shown, kept between runs in `dev.toml`. They stay drawn while the workbench is
@@ -130,7 +151,12 @@ pub(super) fn match_layer_checkboxes_to_settings(
 ) {
     for (checkbox, layer_checkbox, is_checked) in &layer_checkboxes {
         let is_shown = layer_settings.shows(layer_checkbox.layer);
-        set_marker_if_changed(&mut commands, checkbox, Checked, is_checked, is_shown);
+        set_marker_if_changed(
+            &mut commands,
+            checkbox,
+            is_checked,
+            is_shown.then_some(Checked),
+        );
     }
 }
 

@@ -22,6 +22,10 @@ impl Interval {
         self.min
     }
 
+    pub fn center(self) -> f32 {
+        self.min.midpoint(self.max)
+    }
+
     /// Both bounds multiplied by `factor`, which must be positive to keep `min < max`.
     pub fn scaled(self, factor: f32) -> Self {
         assert!(
@@ -50,7 +54,12 @@ impl Interval {
     /// Offset from the center as a fraction of the half-width, clamped to `-1.0..=1.0`.
     pub fn center_error(self, value: f32) -> f32 {
         let half_width = (self.max - self.min) * 0.5;
-        ((value - self.min.midpoint(self.max)) / half_width).clamp(-1.0, 1.0)
+        ((value - self.center()) / half_width).clamp(-1.0, 1.0)
+    }
+
+    #[cfg(feature = "dev")]
+    pub fn interpolate(self, fraction: f32) -> f32 {
+        self.min + (self.max - self.min) * fraction
     }
 
     /// Maps `raw` onto `0.0..=1.0` across the interval, clamping outside it.

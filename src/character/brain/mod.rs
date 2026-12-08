@@ -21,11 +21,13 @@ pub(super) use self::considerations::{
 pub use self::considerations::{Action, BrainDefinition};
 pub use self::decide::ScoreTrace;
 #[cfg(feature = "dev")]
-pub use self::decide::{ClearBrain, FreezeBrain, StepBrain};
-use self::decide::{RunningBehavior, schedule_first_decision};
+pub use self::decide::{ClearBrain, FreezeBrain, RunningBehaviorInfo, StepBrain};
+use self::decide::{RunningBehavior, StartRoll, schedule_first_decision};
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
-pub(super) use self::inputs::ConsiderationInput;
+#[cfg(feature = "dev")]
+pub use self::engine::{ScoreMapping, SkipReason, StartRollOutcome, ThresholdSide};
+pub use self::inputs::ConsiderationInput;
 use self::inputs::DecisionInputs;
 use super::motion::{
     Home, HomeArea, MotionCommands, MotionFailed, MotionFinished, MotionKey, MotionStatus,
@@ -80,23 +82,26 @@ impl Brain {
             .find_map(|running| running.action)
     }
 
-    /// The name of each behavior running in its slots, with the game time it started.
     #[cfg(feature = "dev")]
-    pub fn running_behavior_starts(&self) -> impl Iterator<Item = (&'static str, f32)> {
-        self.running_behaviors.iter().map(|&running| {
-            (
-                self.definition_of_running_behavior(running).name,
-                running.started_at,
-            )
-        })
-    }
-
-    /// Whether a committed behavior holds either slot.
-    #[cfg(feature = "dev")]
-    pub fn has_committed_behavior(&self) -> bool {
+    pub fn list_running_behaviors(&self) -> impl Iterator<Item = RunningBehaviorInfo> {
         self.running_behaviors
             .iter()
-            .any(|running| running.committed)
+            .map(|&running| self.describe_running_behavior(running))
+    }
+
+    #[cfg(feature = "dev")]
+    pub fn motion_behavior(&self) -> Option<RunningBehaviorInfo> {
+        self.current_motion_behavior()
+            .map(|(running, _)| self.describe_running_behavior(running))
+    }
+
+    #[cfg(feature = "dev")]
+    fn describe_running_behavior(&self, running: RunningBehavior) -> RunningBehaviorInfo {
+        RunningBehaviorInfo {
+            name: self.definition_of_running_behavior(running).name,
+            started_at: running.started_at,
+            is_committed: running.committed,
+        }
     }
 
     fn definition_of_running_behavior(&self, running: RunningBehavior) -> Behavior {
@@ -179,17 +184,20 @@ impl Brain {
     }
 
     /// Applies a decision. The only place an attack-finished edge is consumed.
-    /// `missed_start_ids` are the behaviors that won but failed their start roll.
+    /// A missed start roll starts its behavior's retry delay.
     fn commit_decision(
         &mut self,
         winning_behavior_ids: &[usize],
-        missed_start_ids: &[usize],
+        start_rolls: &[StartRoll],
         inputs: &DecisionInputs,
     ) {
         self.assign_slots(winning_behavior_ids, inputs);
-        for &index in missed_start_ids {
-            if let Some(start_chance) = self.definition.behaviors[index].start_chance {
-                self.start_roll_ready_at[index] = inputs.now + start_chance.retry_seconds;
+        for roll in start_rolls {
+            if roll.outcome != engine::StartRollOutcome::Missed {
+                continue;
+            }
+            if let Some(start_chance) = self.definition.behaviors[roll.behavior].start_chance {
+                self.start_roll_ready_at[roll.behavior] = inputs.now + start_chance.retry_seconds;
             }
         }
         self.attack_finish_pending = false;

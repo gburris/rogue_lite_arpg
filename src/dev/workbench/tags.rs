@@ -1,94 +1,70 @@
-use std::fmt::Write as _;
-
-use bevy::feathers::constants::{fonts, size};
-use bevy::feathers::containers::flex_spacer;
 use bevy::feathers::palette;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
-use bevy::text::FontSourceTemplate;
+use bevy::transform::TransformSystems;
+use bevy::ui::UiSystems;
 
-use super::colors::{BLUE, awareness_dot};
-use super::cooldown_wheel::CooldownWheelRow;
+use super::colors::BLUE;
+use super::layers::{DebugLayer, layer_is_shown};
 use super::selection::Selection;
-use super::widgets::{CORNER_RADIUS, TextTone, mono_font, mono_text, set_text_if_changed};
+use super::widgets::CORNER_RADIUS;
 use crate::prelude::*;
 
-/// Height of a tag's bottom edge above its enemy's center, in world units.
-const TAG_OFFSET_ABOVE_ENEMY: f32 = 30.0;
+/// Height of a tag's bottom edge above its character's center, in world units.
+const TAG_OFFSET_ABOVE_CHARACTER: f32 = 30.0;
 
 const TAG_BACKGROUND_ALPHA: f32 = 0.95;
 
 /// Below the workbench's panels, so tags pass under them.
 const TAG_Z_INDEX: i32 = i32::MAX - 100;
 
-/// Above the other tags, so the selected enemy's tag is never covered.
+/// Above the other tags, so the selected character's tag is never covered.
 const SELECTED_TAG_Z_INDEX: i32 = TAG_Z_INDEX + 1;
+
+/// The least width of a tag, so it keeps its width as its running motion changes unless two wheels
+/// with long names share a row. Its columns share whatever room their wheels leave.
+const TAG_MIN_WIDTH: Val = Val::Px(160.0);
 
 /// The least room a tag keeps from the window's edges, in logical pixels.
 const TAG_WINDOW_MARGIN: f32 = 4.0;
 
-/// Links a tag to the enemy it floats above.
+/// Links a tag to the character it floats above.
 #[derive(Component, Clone, Copy, Debug)]
-#[relationship(relationship_target = EnemyTag)]
-pub(super) struct EnemyTagOf {
-    enemy: Entity,
+#[relationship(relationship_target = CharacterTag)]
+pub(super) struct CharacterTagOf {
+    character: Entity,
 }
 
-impl EnemyTagOf {
-    pub(super) fn enemy(self) -> Entity {
-        self.enemy
+impl CharacterTagOf {
+    pub(super) fn character(self) -> Entity {
+        self.character
     }
 }
 
-/// The screen-space tag that floats above an enemy while the Activity layer is shown: its motion,
-/// its distance to its target and its cooldown wheels.
+/// The screen-space tag that floats above a character while the Activity layer is shown: its
+/// cooldown wheels, two to a row.
 #[derive(Component, Debug)]
-#[relationship_target(relationship = EnemyTagOf, linked_spawn)]
-pub(super) struct EnemyTag(Entity);
+#[relationship_target(relationship = CharacterTagOf, linked_spawn)]
+pub(super) struct CharacterTag(Entity);
 
-/// The part of a tag's summary line that a text span shows.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum SummarySpan {
-    Motion,
-    Distance,
-    DistanceUnit,
-}
-
-/// What a tag's summary line says about its enemy.
-#[derive(Clone, Copy, Debug)]
-struct TagSummary {
-    motion_name: &'static str,
-    target_distance: Option<f32>,
-}
-
-/// Spawns a tag for each enemy that has none.
-pub(super) fn spawn_enemy_tags(
+/// Spawns a tag for each character that has none.
+pub(super) fn spawn_character_tags(
     mut commands: Commands,
-    enemies: Query<Entity, (With<Enemy>, Without<EnemyTag>)>,
+    characters: Query<Entity, (With<Brain>, Without<CharacterTag>)>,
 ) {
-    for enemy in &enemies {
-        commands.spawn_scene(enemy_tag(enemy));
+    for character in &characters {
+        commands.spawn_scene(character_tag(character));
     }
 }
 
-/// Refreshes each tag's summary, and outlines the selected enemy's tag.
-pub(super) fn refresh_enemy_tags(
-    mut tags: Query<(Entity, &EnemyTagOf, &mut BorderColor, &mut ZIndex)>,
-    enemies: Query<(&Brain, Option<&RunningMotion>)>,
-    wander_progress: Query<&WanderProgress>,
-    known_targets: KnownTargets,
+/// Outlines the selected character's tag and raises it above the others.
+pub(super) fn refresh_character_tags(
+    mut tags: Query<(&CharacterTagOf, &mut BorderColor, &mut ZIndex)>,
     selection: Selection,
-    children: Query<&Children>,
-    mut summary_spans: Query<(&SummarySpan, &mut TextSpan, &mut TextColor)>,
-    mut text_buffer: Local<String>,
 ) {
     let selected_character = selection.selected_character();
-    for (tag, tag_of, mut border_color, mut z_index) in &mut tags {
-        let enemy = tag_of.enemy();
-        let Ok((brain, running_motion)) = enemies.get(enemy) else {
-            continue;
-        };
-        let is_selected = selected_character == Some(enemy);
+    for (tag_of, mut border_color, mut z_index) in &mut tags {
+        let is_selected = selected_character == Some(tag_of.character());
         let border = if is_selected {
             BLUE.base
         } else {
@@ -101,32 +77,27 @@ pub(super) fn refresh_enemy_tags(
             TAG_Z_INDEX
         };
         z_index.set_if_neq(ZIndex(tag_z_index));
-        let wander = running_motion
-            .and_then(|running_motion| wander_progress.get(running_motion.get()).ok());
-        let summary = TagSummary {
-            motion_name: describe_motion(brain, wander),
-            target_distance: known_targets.target(enemy).map(|target| target.distance()),
-        };
-        for tag_part in children.iter_descendants(tag) {
-            if let Ok((&summary_span, mut text_span, mut text_color)) =
-                summary_spans.get_mut(tag_part)
-            {
-                text_buffer.clear();
-                let tone = write_summary_span(&mut text_buffer, summary_span, summary);
-                set_text_if_changed(&mut text_span, &text_buffer);
-                text_color.set_if_neq(TextColor(tone.color()));
-            }
-        }
     }
 }
 
-/// Moves each tag to just above its enemy on screen, after the camera has moved this frame, and
+pub(super) fn plugin(app: &mut App) {
+    // After the camera follows the player and before UI layout, so tags never trail the camera.
+    app.add_systems(
+        PostUpdate,
+        place_tags_above_characters
+            .after(TransformSystems::Propagate)
+            .before(UiSystems::Layout)
+            .run_if(layer_is_shown(DebugLayer::Activity)),
+    );
+}
+
+/// Moves each tag to just above its character on screen, after the camera has moved this frame, and
 /// keeps it inside the window.
-pub(super) fn place_tags_above_enemies(
+fn place_tags_above_characters(
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
-    enemies: Query<&GlobalTransform, With<Enemy>>,
+    characters: Query<&GlobalTransform, With<Brain>>,
     mut tags: Query<(
-        &EnemyTagOf,
+        &CharacterTagOf,
         &ComputedNode,
         &mut UiTransform,
         &mut Visibility,
@@ -137,11 +108,11 @@ pub(super) fn place_tags_above_enemies(
         return;
     };
     for (tag_of, computed_node, mut ui_transform, mut visibility) in &mut tags {
-        let anchor = enemies
-            .get(tag_of.enemy())
+        let anchor = characters
+            .get(tag_of.character())
             .ok()
-            .and_then(|enemy_transform| {
-                let head = enemy_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_ENEMY;
+            .and_then(|character_transform| {
+                let head = character_transform.translation() + Vec3::Y * TAG_OFFSET_ABOVE_CHARACTER;
                 camera.world_to_viewport(camera_transform, head).ok()
             });
         let size = computed_node.size() * computed_node.inverse_scale_factor();
@@ -163,14 +134,17 @@ pub(super) fn place_tags_above_enemies(
 }
 
 /// Removes the tags once the Activity layer is hidden.
-pub(super) fn despawn_enemy_tags(mut commands: Commands, tags: Query<Entity, With<EnemyTagOf>>) {
+pub(super) fn despawn_character_tags(
+    mut commands: Commands,
+    tags: Query<Entity, With<CharacterTagOf>>,
+) {
     for tag in &tags {
         commands.entity(tag).despawn();
     }
 }
 
-fn enemy_tag(enemy: Entity) -> impl Scene {
-    let tag_of = EnemyTagOf { enemy };
+fn character_tag(character: Entity) -> impl Scene {
+    let tag_of = CharacterTagOf { character };
     bsn! {
         ~{tag_of}
         DespawnOnExit::<AppState>(AppState::Playing)
@@ -178,7 +152,10 @@ fn enemy_tag(enemy: Entity) -> impl Scene {
             position_type: PositionType::Absolute,
             left: px(0),
             top: px(0),
-            flex_direction: FlexDirection::Column,
+            min_width: TAG_MIN_WIDTH,
+            display: Display::Grid,
+            grid_template_columns: {vec![RepeatedGridTrack::auto(2)]},
+            column_gap: px(6),
             row_gap: px(3),
             padding: UiRect::axes(px(6), px(3)),
             border: px(1),
@@ -190,89 +167,5 @@ fn enemy_tag(enemy: Entity) -> impl Scene {
         Visibility::Hidden
         Pickable::IGNORE
         ZIndex(TAG_Z_INDEX)
-        Children [
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px(5),
-            }
-            Pickable::IGNORE
-            Children [
-                @awareness_dot(enemy)
-                --
-                @mono_text(size::SMALL_FONT)
-                Children [ @summary_span(SummarySpan::Motion) ]
-                --
-                @flex_spacer()
-                --
-                @mono_text(size::SMALL_FONT)
-                Node {
-                    margin: UiRect::left(px(4)),
-                }
-                Children [
-                    @summary_span(SummarySpan::Distance)
-                    --
-                    @summary_span(SummarySpan::DistanceUnit)
-                    TextFont {
-                        font: FontSourceTemplate::Handle(fonts::REGULAR),
-                    }
-                ]
-            ]
-            --
-            CooldownWheelRow
-            Node {
-                column_gap: px(6),
-            }
-            Pickable::IGNORE
-        ]
-    }
-}
-
-fn summary_span(summary_span: SummarySpan) -> impl Scene {
-    bsn! {
-        ~{summary_span}
-        TextSpan("")
-        @mono_font(size::SMALL_FONT)
-        TextColor({TextTone::Main.color()})
-    }
-}
-
-/// Writes the text of `summary_span` into `text`, and returns its tone.
-fn write_summary_span(
-    text: &mut String,
-    summary_span: SummarySpan,
-    summary: TagSummary,
-) -> TextTone {
-    match summary_span {
-        SummarySpan::Motion => {
-            text.push_str(summary.motion_name);
-            TextTone::Bright
-        }
-        SummarySpan::Distance => {
-            if let Some(distance) = summary.target_distance {
-                let _ = write!(text, "{distance:.0}");
-            }
-            TextTone::Bright
-        }
-        SummarySpan::DistanceUnit => {
-            if summary.target_distance.is_some() {
-                text.push_str("px");
-            }
-            TextTone::Dim
-        }
-    }
-}
-
-/// One word for what the enemy is doing: its motion, with a wanderer's walk or rest.
-fn describe_motion(brain: &Brain, wander: Option<&WanderProgress>) -> &'static str {
-    match brain.motion() {
-        None => "Stopped",
-        Some(MotionKey::Wander) => {
-            if wander.is_some_and(WanderProgress::is_walking) {
-                "Wander"
-            } else {
-                "Rest"
-            }
-        }
-        Some(motion) => motion.name(),
     }
 }

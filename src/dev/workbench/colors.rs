@@ -1,6 +1,5 @@
 use bevy::prelude::*;
 
-use super::widgets::dot;
 use crate::prelude::*;
 
 pub(super) const AMBER: WorkbenchColor = WorkbenchColor::from_hue(0.13, 80.0);
@@ -65,40 +64,6 @@ impl Awareness {
             Self::Noticed => AMBER,
             Self::Engaged => RED,
         }
-    }
-}
-
-/// Links a dot in a panel or tag to the character whose [`Awareness`] it shows.
-#[derive(Component, Clone, Copy, Debug)]
-#[relationship(relationship_target = AwarenessDots)]
-pub(super) struct AwarenessDotOf {
-    character: Entity,
-}
-
-/// The dots showing this character's [`Awareness`].
-#[derive(Component, Debug)]
-#[relationship_target(relationship = AwarenessDotOf)]
-pub(super) struct AwarenessDots(Vec<Entity>);
-
-/// A dot in the color of `character`'s [`Awareness`].
-pub(super) fn awareness_dot(character: Entity) -> impl Scene {
-    bsn! {
-        @dot()
-        ~{AwarenessDotOf { character }}
-        BackgroundColor({Awareness::Unaware.color().bright})
-    }
-}
-
-/// Colors each awareness dot with its character's [`Awareness`].
-pub(super) fn refresh_awareness_dots(
-    mut dots: Query<(&AwarenessDotOf, &mut BackgroundColor)>,
-    known_targets: KnownTargets,
-) {
-    for (dot_of, mut background) in &mut dots {
-        let color = read_awareness(dot_of.character, &known_targets)
-            .color()
-            .bright;
-        background.set_if_neq(BackgroundColor(color));
     }
 }
 

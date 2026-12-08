@@ -1,19 +1,13 @@
-use std::fmt::Write as _;
-
-use bevy::feathers::constants::{fonts, size};
-use bevy::feathers::containers::flex_spacer;
 use bevy::feathers::palette;
 use bevy::feathers::rounded_corners::RoundedCorners;
 use bevy::prelude::*;
-use bevy::text::FontSourceTemplate;
 use bevy::transform::TransformSystems;
 use bevy::ui::UiSystems;
 
-use super::colors::{BLUE, GRAY, awareness_dot, motion_color};
-use super::cooldown_wheel::CooldownWheelRow;
+use super::colors::BLUE;
 use super::layers::{DebugLayer, layer_is_shown};
 use super::selection::Selection;
-use super::widgets::{CORNER_RADIUS, TextTone, mono_font, mono_text, set_text_if_changed};
+use super::widgets::CORNER_RADIUS;
 use crate::prelude::*;
 
 /// Height of a tag's bottom edge above its character's center, in world units.
@@ -27,8 +21,8 @@ const TAG_Z_INDEX: i32 = i32::MAX - 100;
 /// Above the other tags, so the selected character's tag is never covered.
 const SELECTED_TAG_Z_INDEX: i32 = TAG_Z_INDEX + 1;
 
-/// Room for the longest motion name and a three-digit distance, so a tag keeps its width as its
-/// motion changes.
+/// The least width of a tag, so it keeps its width as its running motion changes unless two wheels
+/// with long names share a row. Its columns share whatever room their wheels leave.
 const TAG_MIN_WIDTH: Val = Val::Px(160.0);
 
 /// The least room a tag keeps from the window's edges, in logical pixels.
@@ -48,26 +42,10 @@ impl CharacterTagOf {
 }
 
 /// The screen-space tag that floats above a character while the Activity layer is shown: its
-/// motion, its distance to its target and its cooldown wheels.
+/// cooldown wheels, two to a row.
 #[derive(Component, Debug)]
 #[relationship_target(relationship = CharacterTagOf, linked_spawn)]
 pub(super) struct CharacterTag(Entity);
-
-/// The part of a tag's summary line that a text span shows.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum SummarySpan {
-    Motion,
-    Distance,
-    DistanceUnit,
-}
-
-/// What a tag's summary line says about its character.
-#[derive(Clone, Copy, Debug)]
-struct TagSummary {
-    motion_name: &'static str,
-    motion_color: Color,
-    target_distance: Option<f32>,
-}
 
 /// Spawns a tag for each character that has none.
 pub(super) fn spawn_character_tags(
@@ -79,24 +57,14 @@ pub(super) fn spawn_character_tags(
     }
 }
 
-/// Refreshes each tag's summary, and outlines the selected character's tag.
+/// Outlines the selected character's tag and raises it above the others.
 pub(super) fn refresh_character_tags(
-    mut tags: Query<(Entity, &CharacterTagOf, &mut BorderColor, &mut ZIndex)>,
-    characters: Query<(&Brain, Option<&RunningMotion>)>,
-    wander_progress: Query<&WanderProgress>,
-    known_targets: KnownTargets,
+    mut tags: Query<(&CharacterTagOf, &mut BorderColor, &mut ZIndex)>,
     selection: Selection,
-    children: Query<&Children>,
-    mut summary_spans: Query<(&SummarySpan, &mut TextSpan, &mut TextColor)>,
-    mut text_buffer: Local<String>,
 ) {
     let selected_character = selection.selected_character();
-    for (tag, tag_of, mut border_color, mut z_index) in &mut tags {
-        let character = tag_of.character();
-        let Ok((brain, running_motion)) = characters.get(character) else {
-            continue;
-        };
-        let is_selected = selected_character == Some(character);
+    for (tag_of, mut border_color, mut z_index) in &mut tags {
+        let is_selected = selected_character == Some(tag_of.character());
         let border = if is_selected {
             BLUE.base
         } else {
@@ -109,25 +77,6 @@ pub(super) fn refresh_character_tags(
             TAG_Z_INDEX
         };
         z_index.set_if_neq(ZIndex(tag_z_index));
-        let wander = running_motion
-            .and_then(|running_motion| wander_progress.get(running_motion.get()).ok());
-        let summary = TagSummary {
-            motion_name: describe_motion(brain, wander),
-            motion_color: brain.motion().map_or(GRAY, motion_color).bright,
-            target_distance: known_targets
-                .target(character)
-                .map(|target| target.distance()),
-        };
-        for tag_part in children.iter_descendants(tag) {
-            if let Ok((&summary_span, mut text_span, mut text_color)) =
-                summary_spans.get_mut(tag_part)
-            {
-                text_buffer.clear();
-                let color = write_summary_span(&mut text_buffer, summary_span, summary);
-                set_text_if_changed(&mut text_span, &text_buffer);
-                text_color.set_if_neq(TextColor(color));
-            }
-        }
     }
 }
 
@@ -204,7 +153,9 @@ fn character_tag(character: Entity) -> impl Scene {
             left: px(0),
             top: px(0),
             min_width: TAG_MIN_WIDTH,
-            flex_direction: FlexDirection::Column,
+            display: Display::Grid,
+            grid_template_columns: {vec![RepeatedGridTrack::auto(2)]},
+            column_gap: px(6),
             row_gap: px(3),
             padding: UiRect::axes(px(6), px(3)),
             border: px(1),
@@ -216,85 +167,5 @@ fn character_tag(character: Entity) -> impl Scene {
         Visibility::Hidden
         Pickable::IGNORE
         ZIndex(TAG_Z_INDEX)
-        Children [
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px(5),
-            }
-            Pickable::IGNORE
-            Children [
-                @awareness_dot(character)
-                --
-                @mono_text(size::SMALL_FONT)
-                Children [ @summary_span(SummarySpan::Motion) ]
-                --
-                @flex_spacer()
-                --
-                @mono_text(size::SMALL_FONT)
-                Node {
-                    margin: UiRect::left(px(4)),
-                }
-                Children [
-                    @summary_span(SummarySpan::Distance)
-                    --
-                    @summary_span(SummarySpan::DistanceUnit)
-                    TextFont {
-                        font: FontSourceTemplate::Handle(fonts::REGULAR),
-                    }
-                ]
-            ]
-            --
-            CooldownWheelRow
-            Node {
-                column_gap: px(6),
-            }
-            Pickable::IGNORE
-        ]
-    }
-}
-
-fn summary_span(summary_span: SummarySpan) -> impl Scene {
-    bsn! {
-        ~{summary_span}
-        TextSpan("")
-        @mono_font(size::SMALL_FONT)
-        TextColor({TextTone::Main.color()})
-    }
-}
-
-/// Writes the text of `summary_span` into `text`, and returns its color.
-fn write_summary_span(text: &mut String, summary_span: SummarySpan, summary: TagSummary) -> Color {
-    match summary_span {
-        SummarySpan::Motion => {
-            text.push_str(summary.motion_name);
-            summary.motion_color
-        }
-        SummarySpan::Distance => {
-            if let Some(distance) = summary.target_distance {
-                let _ = write!(text, "{distance:.0}");
-            }
-            TextTone::Bright.color()
-        }
-        SummarySpan::DistanceUnit => {
-            if summary.target_distance.is_some() {
-                text.push_str("px");
-            }
-            TextTone::Dim.color()
-        }
-    }
-}
-
-/// One word for what the character is doing: its motion, with a wanderer's walk or rest.
-fn describe_motion(brain: &Brain, wander: Option<&WanderProgress>) -> &'static str {
-    match brain.motion() {
-        None => "Stopped",
-        Some(MotionKey::Wander) => {
-            if wander.is_some_and(WanderProgress::is_walking) {
-                "Wander"
-            } else {
-                "Rest"
-            }
-        }
-        Some(motion) => motion.name(),
     }
 }

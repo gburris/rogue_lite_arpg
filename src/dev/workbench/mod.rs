@@ -132,7 +132,6 @@ pub(super) fn plugin(app: &mut App) {
                         cooldown_wheel::refresh_cooldown_wheels,
                     )
                         .run_if(layer_is_shown(DebugLayer::Activity)),
-                    colors::refresh_awareness_dots,
                     widgets::refresh_readout_texts,
                     widgets::refresh_meter_fills,
                 )

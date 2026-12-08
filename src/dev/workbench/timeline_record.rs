@@ -177,6 +177,25 @@ impl TimelineRecord {
             .find(|decision| decision.score_trace.decided_at <= time)
     }
 
+    /// The last decision made at or after `since` in which a behavior with an action was running.
+    pub(super) fn find_last_action_decision(
+        &self,
+        definition: &BrainDefinition,
+        since: f32,
+    ) -> Option<&RecordedDecision> {
+        self.decisions
+            .iter()
+            .rev()
+            .take_while(|decision| decision.score_trace.decided_at >= since)
+            .find(|decision| {
+                decision.running_behaviors.iter().any(|running| {
+                    definition.behaviors.iter().any(|behavior| {
+                        behavior.name == running.name && behavior.action_key().is_some()
+                    })
+                })
+            })
+    }
+
     fn record_action_use(&mut self, key: ActionKey, now: f32) {
         self.action_uses.push_back(RecordedActionUse {
             key,

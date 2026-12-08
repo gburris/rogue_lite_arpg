@@ -18,11 +18,8 @@ const SELECT_RADIUS: f32 = 24.0;
 /// How strongly the workbench draws a character's gizmos while another character is selected.
 const UNSELECTED_EMPHASIS: f32 = 0.2;
 
-/// Half the width and height of the inner selection ring.
+/// Half the width and height of the selection ring.
 const SELECTION_RING_HALF_SIZE: Vec2 = Vec2::new(20.0, 9.0);
-
-/// Gap between the inner and outer ring under the selected character.
-const SELECTION_RING_SPACING: f32 = 3.0;
 
 /// A character the mouse is dragging until the left button is released. It moves by the
 /// pointer's travel since the press rather than to the point under the pointer, so dragging the
@@ -183,7 +180,6 @@ pub(super) fn drag_characters_with_pointer(
     }
 }
 
-/// Draws a double ring under the selected character's feet.
 pub(super) fn draw_selected_character_ring(
     mut gizmos: Gizmos<SelectionGizmos>,
     selected_characters: Query<&Transform, With<SelectedCharacter>>,
@@ -193,13 +189,8 @@ pub(super) fn draw_selected_character_ring(
     }
 }
 
-/// Draws the double ring at `feet` that marks the selected character or the hint whose row the
-/// pointer is over.
+/// Draws the ring at `feet` that marks the selected character or the hint whose row the pointer
+/// is over.
 pub(super) fn draw_selection_ring(gizmos: &mut Gizmos<SelectionGizmos>, feet: Vec2) {
     gizmos.ellipse_2d(feet, SELECTION_RING_HALF_SIZE, BLUE.bright);
-    gizmos.ellipse_2d(
-        feet,
-        SELECTION_RING_HALF_SIZE + SELECTION_RING_SPACING,
-        BLUE.dim,
-    );
 }

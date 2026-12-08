@@ -62,6 +62,12 @@ impl<V: BrainVocabulary> Behavior<V> {
         self.considerations
     }
 
+    /// The probability this behavior starts when it wins; `None` when it always starts.
+    #[cfg(feature = "dev")]
+    pub fn start_chance(&self) -> Option<f32> {
+        self.start_chance.map(|start_chance| start_chance.chance)
+    }
+
     /// When this behavior wins, it starts only with probability `chance`. On a miss, the next best
     /// behavior takes the slot and this one cannot win for `retry_seconds`.
     pub const fn with_start_chance(self, chance: f32, retry_seconds: f32) -> Self {

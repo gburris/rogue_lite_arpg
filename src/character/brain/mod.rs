@@ -22,12 +22,12 @@ pub use self::considerations::{Action, BrainDefinition};
 pub use self::decide::ScoreTrace;
 #[cfg(feature = "dev")]
 pub use self::decide::{ClearBrain, FreezeBrain, RunningBehaviorInfo, StepBrain};
-use self::decide::{RunningBehavior, schedule_first_decision};
+use self::decide::{RunningBehavior, StartRoll, schedule_first_decision};
 use self::engine::{Availability, validate_brain};
 pub(super) use self::engine::{CommitPolicy, Curve};
 #[cfg(feature = "dev")]
-pub use self::engine::{ScoreMapping, ThresholdSide};
-pub(super) use self::inputs::ConsiderationInput;
+pub use self::engine::{ScoreMapping, SkipReason, StartRollOutcome, ThresholdSide};
+pub use self::inputs::ConsiderationInput;
 use self::inputs::DecisionInputs;
 use super::motion::{
     Home, HomeArea, MotionCommands, MotionFailed, MotionFinished, MotionKey, MotionStatus,
@@ -184,17 +184,20 @@ impl Brain {
     }
 
     /// Applies a decision. The only place an attack-finished edge is consumed.
-    /// `missed_start_ids` are the behaviors that won but failed their start roll.
+    /// A missed start roll starts its behavior's retry delay.
     fn commit_decision(
         &mut self,
         winning_behavior_ids: &[usize],
-        missed_start_ids: &[usize],
+        start_rolls: &[StartRoll],
         inputs: &DecisionInputs,
     ) {
         self.assign_slots(winning_behavior_ids, inputs);
-        for &index in missed_start_ids {
-            if let Some(start_chance) = self.definition.behaviors[index].start_chance {
-                self.start_roll_ready_at[index] = inputs.now + start_chance.retry_seconds;
+        for roll in start_rolls {
+            if roll.outcome != engine::StartRollOutcome::Missed {
+                continue;
+            }
+            if let Some(start_chance) = self.definition.behaviors[roll.behavior].start_chance {
+                self.start_roll_ready_at[roll.behavior] = inputs.now + start_chance.retry_seconds;
             }
         }
         self.attack_finish_pending = false;

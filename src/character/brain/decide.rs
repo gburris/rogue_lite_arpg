@@ -7,7 +7,9 @@ use rand::RngExt;
 use super::considerations::{Behavior, BehaviorScoreExplanation};
 #[cfg(feature = "dev_tools")]
 use super::diagnostics::DecisionStats;
-use super::engine::{assign_behaviors_to_slots, explain_behavior, has_absent_input};
+use super::engine::{
+    StartRollOutcome, assign_behaviors_to_slots, explain_behavior, has_absent_input,
+};
 use super::inputs::{ConsiderationInput, DecisionInputComponents, DecisionInputs, DecisionQueries};
 use super::{Action, Brain, KnownTargets, MotionCommands, MotionFailed, MotionFinished, MotionKey};
 use crate::prelude::*;
@@ -312,15 +314,26 @@ pub(super) fn check_new_brains(
     }
 }
 
+/// A winner's roll against its start chance in one decision; see [`Behavior::with_start_chance`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct StartRoll {
+    pub(super) behavior: usize,
+    pub(super) outcome: StartRollOutcome,
+}
+
 /// Drops stale committed behaviors, then fills the slots. A winner with a start chance must pass
 /// its roll; see [`Behavior::with_start_chance`].
-fn redecide_now(brain: &mut Brain, inputs: &DecisionInputs, score_trace: Option<&mut ScoreTrace>) {
+fn redecide_now(
+    brain: &mut Brain,
+    inputs: &DecisionInputs,
+    mut score_trace: Option<&mut ScoreTrace>,
+) {
     brain.drop_stale_committed_behaviors(inputs);
     let definition = brain.definition();
     let running_behavior_ids = brain.running_behavior_ids();
     let read = |input: ConsiderationInput| inputs.read_consideration_input(input, brain);
     let availability = |index: usize| brain.availability(index, inputs);
-    if let Some(score_trace) = score_trace {
+    if let Some(score_trace) = score_trace.as_deref_mut() {
         #[cfg(feature = "tracy")]
         let _span = info_span!("decide::explain").entered();
         score_trace.decided_at = inputs.now;
@@ -337,7 +350,7 @@ fn redecide_now(brain: &mut Brain, inputs: &DecisionInputs, score_trace: Option<
                 )
             }));
     }
-    let mut missed_start_ids = Vec::new();
+    let mut start_rolls = Vec::new();
     let winning_behavior_ids = {
         #[cfg(feature = "tracy")]
         let _span = info_span!("decide::assign").entered();
@@ -346,23 +359,37 @@ fn redecide_now(brain: &mut Brain, inputs: &DecisionInputs, score_trace: Option<
             &read,
             &availability,
             &running_behavior_ids,
-            |index| passes_start_roll(definition.behaviors[index], index, &mut missed_start_ids),
+            |index| passes_start_roll(definition.behaviors[index], index, &mut start_rolls),
         )
     };
+    if let Some(score_trace) = score_trace {
+        for roll in &start_rolls {
+            score_trace.behavior_explanations[roll.behavior].start_roll = Some(roll.outcome);
+        }
+    }
     #[cfg(feature = "tracy")]
     let _span = info_span!("decide::commit").entered();
-    brain.commit_decision(&winning_behavior_ids, &missed_start_ids, inputs);
+    brain.commit_decision(&winning_behavior_ids, &start_rolls, inputs);
 }
 
-fn passes_start_roll(behavior: Behavior, index: usize, missed_start_ids: &mut Vec<usize>) -> bool {
+/// Rolls a winner's start chance, noting the roll in `start_rolls`. A certain start isn't rolled.
+fn passes_start_roll(behavior: Behavior, index: usize, start_rolls: &mut Vec<StartRoll>) -> bool {
     let Some(start_chance) = behavior.start_chance else {
         return true;
     };
-    if start_chance.chance >= 1.0 || rand::rng().random::<f32>() < start_chance.chance {
+    if start_chance.chance >= 1.0 {
         return true;
     }
-    missed_start_ids.push(index);
-    false
+    let outcome = if rand::rng().random::<f32>() < start_chance.chance {
+        StartRollOutcome::Passed
+    } else {
+        StartRollOutcome::Missed
+    };
+    start_rolls.push(StartRoll {
+        behavior: index,
+        outcome,
+    });
+    outcome == StartRollOutcome::Passed
 }
 
 /// Keeps each character's running motion on the motion its brain holds, steering by its target's

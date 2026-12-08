@@ -1,10 +1,11 @@
 use bevy::feathers::constants::size;
+use bevy::feathers::containers::flex_spacer;
 use bevy::prelude::*;
 
 use super::collapsible::{
     CollapsibleBody, Expansion, collapsible_chevron, collapsible_header, collapsible_section,
 };
-use super::colors::{BLUE, ORANGE};
+use super::colors::{BLUE, GRAY, ORANGE};
 use super::consideration_row::consideration_row;
 use super::inspector::{Inspector, InspectorDecisions, format_trace_value};
 use super::widgets::{
@@ -15,7 +16,7 @@ use crate::prelude::*;
 
 const SCORE_BAR_WIDTH: Val = Val::Px(64.0);
 
-/// Room for a score such as "0.42" or a skip reason's short label, so the bars line up.
+/// Room for a score such as "0.42", so the bars line up.
 const SCORE_VALUE_WIDTH: Val = Val::Px(44.0);
 
 /// Indent of a behavior row's detail line and considerations, past its chevron.
@@ -52,14 +53,14 @@ pub(super) enum BehaviorRowText {
     /// The weakest consideration, while the row is collapsed and its behavior isn't running.
     Note,
     RunningDuration,
-    CommitBadge,
+    StartRoll,
 }
 
 impl BehaviorRowText {
     fn hides_when_empty(self) -> bool {
         match self {
             Self::Name | Self::Score => false,
-            Self::Note | Self::RunningDuration | Self::CommitBadge => true,
+            Self::Note | Self::RunningDuration | Self::StartRoll => true,
         }
     }
 }
@@ -76,7 +77,7 @@ struct BehaviorRowSummary<'a> {
     name: &'static str,
     explanation: Option<&'a BehaviorScoreExplanation>,
     running_duration: Option<f32>,
-    committed_tier: Option<u8>,
+    start_chance: Option<f32>,
     is_expanded: bool,
 }
 
@@ -134,10 +135,7 @@ pub(super) fn refresh_behavior_list(
             name: behavior.name,
             explanation: shown_decision.explanation(index),
             running_duration: shown_decision.running_duration(index),
-            committed_tier: behavior
-                .commit
-                .is_committed()
-                .then(|| behavior.commit.interrupt_tier()),
+            start_chance: behavior.start_chance(),
             is_expanded: expansion == Expansion::Expanded,
         };
         let row_color = if summary.is_running() {
@@ -201,7 +199,13 @@ pub(super) fn behavior_section(definition: &'static BrainDefinition) -> impl Sce
         .behaviors
         .iter()
         .enumerate()
-        .map(|(index, behavior)| behavior_row(index, behavior.considerations().len()))
+        .map(|(index, behavior)| {
+            let committed_tier = behavior
+                .commit
+                .is_committed()
+                .then(|| behavior.commit.interrupt_tier());
+            behavior_row(index, behavior.considerations().len(), committed_tier)
+        })
         .collect();
     collapsible_section(
         "BEHAVIORS",
@@ -218,8 +222,20 @@ pub(super) fn behavior_section(definition: &'static BrainDefinition) -> impl Sce
     )
 }
 
-/// A behavior row, collapsed at first, whose body lists its considerations.
-fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
+/// A behavior row, collapsed at first, whose body lists its considerations. A committed
+/// behavior's interrupt tier follows its name.
+fn behavior_row(
+    index: usize,
+    consideration_count: usize,
+    committed_tier: Option<u8>,
+) -> impl Scene {
+    let committed_tier_label = committed_tier.map(|tier| {
+        bsn_list! {
+            @plain_text(size::SMALL_FONT)
+            Text({format!("tier {tier}")})
+            TextColor({ORANGE.bright})
+        }
+    });
     bsn! {
         ~{BehaviorRow { index }}
         ~{Expansion::Collapsed}
@@ -236,9 +252,10 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
                 --
                 @plain_text(size::SMALL_FONT)
                 ~{BehaviorRowText::Name}
-                Node {
-                    flex_grow: 1.0,
-                }
+                --
+                {committed_tier_label}
+                --
+                @flex_spacer()
                 --
                 @meter(TextTone::Dim.color())
                 Node {
@@ -275,14 +292,14 @@ fn behavior_row(index: usize, consideration_count: usize) -> impl Scene {
                 }
                 --
                 @mono_text(size::EXTRA_SMALL_FONT)
-                ~{BehaviorRowText::CommitBadge}
+                ~{BehaviorRowText::StartRoll}
                 Node {
                     display: Display::None,
                     padding: UiRect::horizontal(px(4)),
                     border: px(1),
                     border_radius: BorderRadius::all(px(3)),
                 }
-                BorderColor::all({ORANGE.dim})
+                BorderColor::all({GRAY.dim})
                 TextLayout {
                     linebreak: LineBreak::NoWrap,
                 }
@@ -344,20 +361,21 @@ fn momentum_bonus() -> impl Scene {
 /// The text a part of a behavior row shows, and its color.
 fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> (String, Color) {
     match row_text {
-        BehaviorRowText::Name => {
-            let tone = if summary.is_skipped() {
-                TextTone::Dim
-            } else {
-                TextTone::Main
-            };
-            (summary.name.to_owned(), tone.color())
-        }
+        BehaviorRowText::Name => (summary.name.to_owned(), TextTone::Main.color()),
         BehaviorRowText::Score => match summary.explanation {
+            // So the rows a committed behavior shuts out don't all change text with each commit.
             Some(BehaviorScoreExplanation {
-                skipped: Some(reason),
+                skipped: Some(SkipReason::SlotCommitted),
                 ..
-            }) => (reason.short_label().to_owned(), TextTone::Dim.color()),
-            Some(_) => (format_trace_value(summary.score()), TextTone::Main.color()),
+            }) => (format_trace_value(Some(0.0)), TextTone::Main.color()),
+            Some(_) => {
+                let tone = if summary.is_skipped() {
+                    TextTone::Dim
+                } else {
+                    TextTone::Main
+                };
+                (format_trace_value(summary.score()), tone.color())
+            }
             None => ("-".to_owned(), TextTone::Main.color()),
         },
         BehaviorRowText::Note if summary.is_expanded || summary.is_running() => {
@@ -377,14 +395,36 @@ fn describe_row_text(row_text: BehaviorRowText, summary: BehaviorRowSummary) -> 
                 .unwrap_or_default(),
             TextTone::Dim.color(),
         ),
-        BehaviorRowText::CommitBadge => (
-            summary
-                .running_duration
-                .and(summary.committed_tier)
-                .map(|tier| format!("committed · tier {tier}"))
-                .unwrap_or_default(),
-            ORANGE.bright,
-        ),
+        BehaviorRowText::StartRoll => (describe_start_roll(summary), TextTone::Main.color()),
+    }
+}
+
+/// The behavior's last start roll: the one it made in the decision, or else the one its state
+/// shows, passed while it runs and missed while it waits out the retry delay.
+fn describe_start_roll(summary: BehaviorRowSummary) -> String {
+    let Some(chance) = summary.start_chance else {
+        return String::new();
+    };
+    let rolled_outcome = summary
+        .explanation
+        .and_then(|explanation| explanation.start_roll);
+    let outcome = rolled_outcome.or_else(|| {
+        if summary.is_running() {
+            Some(StartRollOutcome::Passed)
+        } else if summary
+            .explanation
+            .is_some_and(|explanation| explanation.skipped == Some(SkipReason::StartRollWaiting))
+        {
+            Some(StartRollOutcome::Missed)
+        } else {
+            None
+        }
+    });
+    let percent = chance * 100.0;
+    match outcome {
+        Some(StartRollOutcome::Passed) => format!("{percent:.0}% roll passed"),
+        Some(StartRollOutcome::Missed) => format!("{percent:.0}% roll missed"),
+        None => String::new(),
     }
 }
 

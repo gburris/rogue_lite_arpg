@@ -98,6 +98,7 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> 
             Node {
                 width: percent(100),
                 flex_grow: 1.0,
+                min_height: px(0),
                 align_items: AlignItems::FlexStart,
             }
             Pickable::IGNORE
@@ -128,7 +129,9 @@ fn workbench(diagnostic_paths: Vec<DiagnosticPath>, world_panel: impl Scene) -> 
                 Pickable::IGNORE
                 --
                 InspectorDock
+                // Stretched to the window's bottom, so a long inspector scrolls inside it.
                 Node {
+                    align_self: AlignSelf::Stretch,
                     flex_direction: FlexDirection::Column,
                 }
                 Pickable::IGNORE

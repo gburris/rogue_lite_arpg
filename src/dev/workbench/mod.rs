@@ -106,11 +106,12 @@ pub(super) fn plugin(app: &mut App) {
                     sandbox_panels::match_spawn_kind_buttons_to_tool,
                     sandbox_panels::match_recipe_select_to_map,
                     inspector::match_inspector_to_selection,
-                    inspector::match_score_trace_to_inspector,
+                    inspector::match_score_traces_to_workbench,
                     timeline::match_timeline_to_inspector,
                     consideration_row::add_curve_plot_images,
                     timeline::clear_scrub_unless_paused,
                     inspector::match_character_sliders_to_inspected_character,
+                    inspector::color_health_slider_bars,
                     (
                         tags::spawn_character_tags.run_if(layer_is_shown(DebugLayer::Activity)),
                         tags::despawn_character_tags

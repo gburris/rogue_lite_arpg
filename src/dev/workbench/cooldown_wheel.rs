@@ -4,6 +4,7 @@ use bevy::feathers::constants::size;
 use bevy::prelude::*;
 
 use super::colors::{GRAY, fade, motion_color};
+use super::inspector::ACTION_LINGER_SECONDS;
 use super::layers::{DebugLayer, LayerSettings};
 use super::selection::Selection;
 use super::tags::CharacterTagOf;
@@ -19,10 +20,6 @@ const WHEEL_DISC_RAISE: f32 = 1.5;
 
 /// The color of the part of a wheel's disc for the wait still left.
 const WHEEL_WAITING_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.12);
-
-/// How long a wheel stays white after its use takes effect, so that an instant use, which ends
-/// the moment it starts, still shows.
-const USE_FLASH_SECONDS: f32 = 0.2;
 
 /// A small disc that fills clockwise from the top as its source's cooldown runs out, with the
 /// source's name beside it. Its outline and name turn white while the source is in use.
@@ -45,7 +42,7 @@ pub(super) struct CooldownWheelDisc;
 pub(super) struct CooldownWheelLabel;
 
 /// Keeps an action source's wheel white for a moment after a use takes effect; see
-/// [`USE_FLASH_SECONDS`].
+/// [`ACTION_LINGER_SECONDS`].
 #[derive(Component, Clone, Debug, Deref, DerefMut)]
 pub(super) struct UseFlash(Timer);
 
@@ -132,30 +129,12 @@ pub(super) fn refresh_cooldown_wheels(
             name: describe_motion(running_motion_key, wander),
             color: running_motion_key.map_or(GRAY, motion_color).bright,
         };
-        let running_motion_source = running_motion_key.and_then(|running_motion_key| {
-            character_motion_sources
-                .into_iter()
-                .flat_map(MotionSources::iter)
-                .find(|&source| {
-                    motion_sources
-                        .get(source)
-                        .is_ok_and(|(&motion_key, _)| motion_key == running_motion_key)
-                })
-        });
-        let running_cooldown = running_motion_source
-            .and_then(|source| motion_sources.get(source).ok())
-            .and_then(|(_, cooldown)| cooldown)
-            .filter(|cooldown| cooldown.seconds() > 0.0);
-        let running_motion_wheel = CooldownWheelSummary {
-            source_key: WheelSourceKey::RunningMotion,
-            source: running_motion_source,
-            fraction_remaining: match (running_motion_key, running_cooldown) {
-                (None, _) => 1.0,
-                (Some(_), None) => 0.0,
-                (Some(_), Some(cooldown)) => cooldown.fraction_remaining(now),
-            },
-            is_in_use: running_motion_key.is_some(),
-        };
+        let running_motion_wheel = summarize_running_motion_wheel(
+            running_motion_key,
+            character_motion_sources,
+            &motion_sources,
+            now,
+        );
         let action_wheels = actions
             .list_sources(character)
             .filter(|source_info| source_info.cooldown.seconds() > 0.0)
@@ -226,6 +205,38 @@ pub(super) fn refresh_cooldown_wheels(
     }
 }
 
+fn summarize_running_motion_wheel(
+    running_motion_key: Option<MotionKey>,
+    character_motion_sources: Option<&MotionSources>,
+    motion_sources: &Query<(&MotionKey, Option<&Cooldown>)>,
+    now: f32,
+) -> CooldownWheelSummary {
+    let running_motion_source = running_motion_key.and_then(|running_motion_key| {
+        character_motion_sources
+            .into_iter()
+            .flat_map(MotionSources::iter)
+            .find(|&source| {
+                motion_sources
+                    .get(source)
+                    .is_ok_and(|(&motion_key, _)| motion_key == running_motion_key)
+            })
+    });
+    let running_cooldown = running_motion_source
+        .and_then(|source| motion_sources.get(source).ok())
+        .and_then(|(_, cooldown)| cooldown)
+        .filter(|cooldown| cooldown.seconds() > 0.0);
+    CooldownWheelSummary {
+        source_key: WheelSourceKey::RunningMotion,
+        source: running_motion_source,
+        fraction_remaining: match (running_motion_key, running_cooldown) {
+            (None, _) => 1.0,
+            (Some(_), None) => 0.0,
+            (Some(_), Some(cooldown)) => cooldown.fraction_remaining(now),
+        },
+        is_in_use: running_motion_key.is_some(),
+    }
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.add_observer(on_action_took_effect)
         .add_systems(Update, tick_use_flashes.in_set(InGameSystems::HudOverlay));
@@ -243,7 +254,7 @@ fn on_action_took_effect(
         commands
             .entity(took_effect.source)
             .try_insert(UseFlash(Timer::from_seconds(
-                USE_FLASH_SECONDS,
+                ACTION_LINGER_SECONDS,
                 TimerMode::Once,
             )));
     }
